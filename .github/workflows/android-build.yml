@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -28,7 +28,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Restore and verify the complete legacy source snapshot
         shell: bash
@@ -307,5 +307,25 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+
+      - name: Commit reconstructed Android project into repository root
+        if: always() && steps.prepare.outcome == 'success'
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          rsync -a --exclude='README.md' --exclude='.git/' "$PROJECT_ROOT/" "$GITHUB_WORKSPACE/"
+          for path in app build.gradle.kts settings.gradle.kts gradle gradlew gradlew.bat gradle.properties; do
+            if [ -e "$GITHUB_WORKSPACE/$path" ]; then
+              git add -A -- "$path"
+            fi
+          done
+          if git diff --cached --quiet; then
+            echo "Reconstructed project already matches the repository root."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Reconstruct Android project from verified source snapshot"
+          git push origin HEAD:main
 
 
