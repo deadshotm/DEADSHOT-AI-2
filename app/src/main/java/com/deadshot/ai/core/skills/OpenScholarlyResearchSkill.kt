@@ -23,7 +23,7 @@ class OpenScholarlyResearchSkill(
     private val generate: suspend (ModelRequest) -> Result<ModelResponse>
 ) : DeadshotSkill {
     override val id: String = profile.id
-    override val displayName: String = "Open scholarly Research & Evidence Verification"
+    override val displayName: String = "Open scholarly Research & Evidence Intake"
 
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
