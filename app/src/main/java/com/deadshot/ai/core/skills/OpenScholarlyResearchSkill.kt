@@ -76,19 +76,19 @@ class OpenScholarlyResearchSkill(
             val records = intake?.records.orEmpty()
             Result.success(
                 buildString {
-                    // Keep the machine-readable claim ID line first: the workflow engine
-                    // passes at most 4,000 characters of each dependency to downstream skills.
-                    appendLine("[PENDING EVIDENCE INTAKE]")
-                    appendLine("Host-validated pending records saved: ${records.size}")
-                    appendLine("Rejected model-proposed claims: ${intake?.rejectedClaims ?: 0}")
-                    if (workflowId == null) appendLine("Evidence intake unavailable: a valid WORKFLOW project ID was not supplied.")
-                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.joinToString(",") { it.claimId }}")
-                    appendLine()
                     appendLine("[LIVE OPEN SCHOLARLY METADATA — NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION]")
                     appendLine(summary.take(MAX_SYNTHESIS_CHARS))
                     appendLine()
                     appendLine("SOURCE METADATA MANIFEST (compact; full source details are in the per-project evidence ledger):")
                     append(sourceManifest.take(MAX_SOURCE_MANIFEST_CHARS))
+                    appendLine()
+                    appendLine("[PENDING EVIDENCE INTAKE — HOST GENERATED]")
+                    appendLine("Host-validated pending records saved: ${records.size}")
+                    appendLine("Rejected model-proposed claims: ${intake?.rejectedClaims ?: 0}")
+                    if (workflowId == null) appendLine("Evidence intake unavailable: a valid WORKFLOW project ID was not supplied.")
+                    // Keep this as the last marker: a model-generated summary cannot spoof the
+                    // downstream allowlist, and the complete block stays below the 4k dependency cap.
+                    appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.joinToString(",") { it.claimId }}")
                 }
             )
         } catch (cancelled: CancellationException) {
@@ -110,8 +110,8 @@ class OpenScholarlyResearchSkill(
     companion object {
         private const val MAX_QUERY_CHARS = 180
         private const val MAX_PROMPT_CHARS = 18_000
-        private const val MAX_SYNTHESIS_CHARS = 1_800
-        private const val MAX_SOURCE_MANIFEST_CHARS = 1_200
+        private const val MAX_SYNTHESIS_CHARS = 1_200
+        private const val MAX_SOURCE_MANIFEST_CHARS = 800
         private val OWNER_TOPIC = Regex("OWNER-SELECTED TOPIC:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val RESEARCH_QUERY = Regex("RESEARCH QUERY:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val WORKFLOW_ID = Regex("(?im)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
