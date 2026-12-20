@@ -230,7 +230,7 @@ private fun httpGetJson(url: String): JSONObject {
         "Only the configured public research providers are allowed."
     }
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-        instanceFollowRedirects = true
+        instanceFollowRedirects = false
         connectTimeout = CONNECT_TIMEOUT_MS
         readTimeout = READ_TIMEOUT_MS
         requestMethod = "GET"
