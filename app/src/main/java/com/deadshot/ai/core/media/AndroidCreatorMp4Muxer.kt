@@ -4,7 +4,6 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.media.MediaExtractor
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
