@@ -316,7 +316,13 @@ class CreatorTimelineMaterializerSkill(
             durationFrames = projectDurationFrames,
             primaryNarratorId = manifest.narratorProfileId,
             narrationBeats = beats,
-            assets = emptyList(),
+            assets = selectedAssets.values.map { asset ->
+                com.deadshot.ai.core.media.CreatorTimelineAsset(
+                    id = asset.id,
+                    sha256 = asset.sha256,
+                    sourceReference = asset.sourceReference
+                )
+            },
             clips = clips
         )
 
