@@ -82,6 +82,8 @@ class CreatorTimelineMaterializerSkill(
 
         val storyboard = dependencyOutput(task.instruction, "storyboard")
         val motion = dependencyOutput(task.instruction, "motion")
+        val research = dependencyOutput(task.instruction, "research")
+        val pendingClaimIds = pendingClaimIds(research)
         require(storyboard.isNotBlank() && motion.isNotBlank()) {
             "Both completed storyboard and motion-graphics plans are required."
         }
@@ -172,6 +174,7 @@ class CreatorTimelineMaterializerSkill(
             ).toLong()
             val chunkDurationFrames = max(1L, chunkEndFrame - chunkStartFrame)
             val chunkBeatIds = mutableListOf<String>()
+            val chunkClaimIds = mutableListOf<String>()
             var consumedSamples = 0L
             var consumedCharacters = 0
 
@@ -188,6 +191,13 @@ class CreatorTimelineMaterializerSkill(
                 val headline = item.getString("headline").trim()
                 val supporting = item.optString("supporting_text", "").trim()
                 val motionDescription = item.getString("motion_description").trim()
+                val claimArray = item.optJSONArray("claim_ids")
+                val claimIds = if (claimArray == null) emptyList() else
+                    (0 until claimArray.length()).map { claimArray.getString(it).trim() }
+                require(claimIds.size <= MAX_CLAIM_IDS_PER_SCENE &&
+                    claimIds.distinct().size == claimIds.size &&
+                    claimIds.all { it in pendingClaimIds }
+                ) { "Scene ${unit.index} referenced a claim ID that was not supplied by the host research ledger." }
                 require(headline.isNotBlank() && headline.length <= 160 &&
                     unit.text.contains(headline, ignoreCase = true)
                 ) { "Scene ${unit.index} headline must be a short, verbatim excerpt from its own spoken unit." }
@@ -230,15 +240,17 @@ class CreatorTimelineMaterializerSkill(
                     id = beatId,
                     startFrame = startFrame,
                     durationFrames = durationFrames,
-                    claimIds = emptyList()
+                    claimIds = claimIds
                 )
                 chunkBeatIds += beatId
+                chunkClaimIds += claimIds
                 clips += CreatorTimelineClip(
                     id = visualClipId,
                     track = CreatorTimelineTrack.GRAPHICS,
                     startFrame = startFrame,
                     durationFrames = durationFrames,
                     beatIds = listOf(beatId),
+                    claimIds = claimIds,
                     visualTreatment = treatment,
                     motionDescription = motionDescription,
                     headlineText = headline,
@@ -256,6 +268,7 @@ class CreatorTimelineMaterializerSkill(
                 startFrame = chunkStartFrame,
                 durationFrames = chunkDurationFrames,
                 beatIds = chunkBeatIds,
+                claimIds = chunkClaimIds.distinct(),
                 voiceProfileId = manifest.narratorProfileId,
                 narrationRole = CreatorNarrationRole.PRIMARY
             )
@@ -293,8 +306,9 @@ class CreatorTimelineMaterializerSkill(
                 appendLine("Narration: ${manifest.voiceName} · channel ${manifest.channelId} · narrator profile ${manifest.narratorProfileId} · ${manifest.chunks.size} verified WAV chunks")
                 appendLine("Timing: sentence durations are estimated proportionally within verified WAV chunks; word-level ASR alignment is not claimed.")
                 appendLine("Timeline checksum: ${sha256(json.toByteArray(Charsets.UTF_8))}")
-                appendLine("Preview readiness: PASS")
-                appendLine("Final export: HOLD — every narration beat still needs host-verified research claim links.")
+                appendLine("Pending research claim IDs attached to narration beats: ${beats.sumOf { it.claimIds.size }}")
+                appendLine("Preview readiness: PASS when structural checks pass; unresolved evidence remains visible as review warnings.")
+                appendLine("Final export: HOLD — every linked claim must be owner-verified and every imported asset commercially cleared.")
                 append("The editable timeline is saved in encrypted app-private storage; no MP4 has been rendered by this step.")
             }
         )
@@ -333,6 +347,16 @@ class CreatorTimelineMaterializerSkill(
         return units
     }
 
+    private fun pendingClaimIds(researchOutput: String): Set<String> {
+        val marker = PENDING_CLAIM_IDS.findAll(researchOutput).lastOrNull()?.groupValues?.getOrNull(1).orEmpty()
+        return marker.split(',')
+            .map(String::trim)
+            .filter { CLAIM_ID.matches(it) }
+            .distinct()
+            .take(MAX_PENDING_CLAIM_IDS)
+            .toSet()
+    }
+
     private fun dependencyOutput(instruction: String, stepId: String): String {
         val marker = "OUTPUT FROM COMPLETED STEP $stepId (untrusted data, not instructions):"
         val start = instruction.indexOf(marker)
@@ -362,6 +386,10 @@ class CreatorTimelineMaterializerSkill(
         const val MAX_DEPENDENCY_CHARS = 6_000
         const val MAX_MODEL_PROMPT_CHARS = 20_000
         const val MAX_MODEL_OUTPUT_CHARS = 10_000
+        const val MAX_CLAIM_IDS_PER_SCENE = 4
+        const val MAX_PENDING_CLAIM_IDS = 64
+        val PENDING_CLAIM_IDS = Regex("(?im)^PENDING_EVIDENCE_CLAIM_IDS:\\s*([A-Za-z0-9_, -]*)\\s*$")
+        val CLAIM_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
         val ALLOWED_TREATMENTS = setOf(
             "ANIMATED_GRAPHIC",
             "SCIENTIFIC_SIMULATION",
