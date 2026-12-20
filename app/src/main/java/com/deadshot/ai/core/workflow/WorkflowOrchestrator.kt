@@ -135,20 +135,12 @@ class WorkflowOrchestrator(
             val skipped = order.filter { step ->
                 step.id in remaining &&
                     step.dependsOn.any { dependency ->
-                        results[dependency]?.status in setOf(
-                            WorkflowStepStatus.FAILED,
-                            WorkflowStepStatus.BLOCKED,
-                            WorkflowStepStatus.SKIPPED
-                        )
+                        isUnsuccessful(results[dependency]?.status)
                     }
             }
             skipped.forEach { step ->
                 val failedDependency = step.dependsOn.first { dependency ->
-                    results[dependency]?.status in setOf(
-                        WorkflowStepStatus.FAILED,
-                        WorkflowStepStatus.BLOCKED,
-                        WorkflowStepStatus.SKIPPED
-                    )
+                    isUnsuccessful(results[dependency]?.status)
                 }
                 val skippedResult = WorkflowStepResult(
                     step.id,
@@ -270,6 +262,12 @@ class WorkflowOrchestrator(
         }
         return WorkflowExecutionResult(plan.id, plan.title, workflowStatus, finalSteps)
     }
+
+
+    private fun isUnsuccessful(status: WorkflowStepStatus?): Boolean =
+        status == WorkflowStepStatus.FAILED ||
+            status == WorkflowStepStatus.BLOCKED ||
+            status == WorkflowStepStatus.SKIPPED
 
     private fun unavailableReason(step: WorkflowStepSpec): String? {
         val profile = profileById[step.skillId]
