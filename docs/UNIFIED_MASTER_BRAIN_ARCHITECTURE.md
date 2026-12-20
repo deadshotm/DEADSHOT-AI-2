@@ -228,3 +228,64 @@ The architecture is implemented only when:
 8. The target Android device passes documented acceptance tests.
 
 **Non-goal:** claiming that bundling Qwen alone automatically makes every skill autonomous. The model is the shared reasoning core; reliable autonomy comes from real tools, execution engines, permissions, durable orchestration and independent validation.
+## 13. Final APK: preconfigured, permission-gated, ready-to-work
+
+This is a release requirement, not an optional convenience:
+
+**Install → First-run permission/setup wizard → Self-test → Ready to work.**
+
+The owner must not need to manually download, import, install, configure or select the Master Brain, a built-in skill, an engine, a tokenizer, a voice pack, a vision projector or another required offline asset after installing the final APK. All mandatory built-in offline components and their pinned assets must ship inside the single release APK (or be embedded as install-time APK splits that Android installs as one app package; no first-run asset download is allowed). The APK must contain the actual production runtime and configuration, not merely a feature catalogue or placeholder files.
+
+### 13.1 Required preconfigured package contents
+
+The release inventory must be generated from the real runtime dependency graph and must cover:
+- Android app code, manifests, Compose resources, layouts, icons, configuration and migrations;
+- the one pinned local Master Brain model, tokenizer/vocabulary and required metadata;
+- the matching vision projector and image preprocessing/configuration files;
+- ARM64 native inference/runtime libraries and every required JNI/native dependency;
+- built-in offline wake-word, VAD, ASR and TTS models, token files, dictionaries and voice metadata;
+- all mandatory skill/engine adapters, schemas, prompt templates, workflow definitions and local support data;
+- local knowledge catalogue/schema and required indexes or seed data;
+- database schema/migrations, encrypted memory initialisation and task/job persistence setup;
+- required codecs, media pipeline components and bundled licenses/notices;
+- asset manifest with source, version, byte size, SHA-256, licence and owning engine for every bundled binary asset.
+
+Build-time verification must compare the APK's actual ZIP entries against this generated inventory, verify every asset's size and hash, reject missing or unexpected model payloads, inspect the ARM64 libraries, and emit a machine-readable package inventory. A hand-maintained short list of a few selected files is not a complete package audit. If an engine depends on an external Android system service, that is recorded as a platform capability/permission, not falsely represented as an APK-bundled binary.
+
+### 13.2 First-run setup
+
+On first launch, show one guided setup flow that:
+1. explains each built-in capability and why it needs a permission;
+2. requests ordinary runtime permissions at the moment they are needed or in a clear setup sequence;
+3. guides the owner to Android Settings for special access such as enabling the Accessibility Service;
+4. checks notification, microphone, media, screen-capture and other required capabilities using the actual Android APIs;
+5. runs local file/hash, model-runtime, audio, vision, storage and engine self-tests;
+6. stores setup state and shows exactly which capabilities are Ready, Waiting for permission, Needs account authorisation, Network required, Unsupported or Failed;
+7. allows safe offline functions immediately, without requiring an online account or network connection.
+
+Granting a permission must never be faked or inferred from the user pressing Next. Re-check permission state when the app resumes and before a protected action. Never repeatedly prompt after a denial; explain the exact Settings route when Android requires it.
+
+### 13.3 Permission and platform boundaries
+
+The owner grants permissions; the app cannot silently grant itself Android privileges. Standard runtime permissions, special Settings access and user-mediated screen-capture consent are distinct. Android may require the owner to re-enable special access after a system reset, app update or revocation; screen-capture consent may be required again for a new capture session. Accessibility APIs cannot provide unrestricted control of every app or protected/system surface. Android version, OEM restrictions, battery policies, other apps and service availability can limit background execution. Root is not required and must not be assumed.
+
+Sensitive actions remain approval-gated even after setup: sending messages, purchases/payments, deleting or overwriting user data, changing accounts/security settings, uploading or publishing content, and other high-impact actions. Normal low-risk tasks may proceed under the configured automation policy.
+
+### 13.4 Online integrations and external dependencies
+
+The final APK contains the integration code and local configuration for supported online providers. It cannot contain the owner's private passwords, OAuth grants or third-party API credentials. The owner authorises an account/provider when that integration is first used. Fresh web research, remote services, cloud inference and social-platform APIs require connectivity and may be subject to provider quotas, service availability, account permissions or charges. Such services must not be presented as offline capabilities. No secret is hard-coded into the APK.
+
+### 13.5 Ready-to-work release gate
+
+The app may show **Ready to work** only after:
+- all mandatory offline assets are present in the installed package and verified;
+- the single shared Master Brain loads and completes a real local inference self-test;
+- each shipped built-in engine passes its own health/self-test or is clearly marked as permission-gated;
+- the task orchestrator can create, persist, resume and complete a representative job;
+- permission checks, sensitive-action approvals and cancellation are tested;
+- offline mode works with networking disabled;
+- optional online integrations clearly report account/network readiness without blocking offline use;
+- the exact release APK is installed and checked on the target Android device.
+
+A capability that genuinely needs an unavailable permission, network provider, account, unsupported Android API or external service must be shown as blocked/unavailable with a reason. Do not claim the phone can perform literally every conceivable action. The product promise is: **one fully preconfigured APK, then the owner grants the required Android access and authorises any external accounts; DEADSHOT can execute every supported, tested command through its registered skills without manual model/engine setup.**
+
