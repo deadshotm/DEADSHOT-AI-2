@@ -21,6 +21,7 @@ class SherpaSileroVadProcessor(
     private val closed = AtomicBoolean(false)
     private val failed = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
+    private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val nativeLock = Any()
     private val vad = Vad(
         config = VadModelConfig(
@@ -60,8 +61,9 @@ class SherpaSileroVadProcessor(
 
     private fun processFrame(samples: FloatArray, discontinuity: Boolean) {
         if (closed.get() || failed.get() || paused.get()) return
+        val frameGeneration = generation.get()
         val segments = synchronized(nativeLock) {
-            if (closed.get() || failed.get() || paused.get()) return
+            if (closed.get() || failed.get() || paused.get() || generation.get() != frameGeneration) return
             if (discontinuity) vad.reset()
             vad.acceptWaveform(samples)
             val ready = ArrayList<FloatArray>()
@@ -73,9 +75,14 @@ class SherpaSileroVadProcessor(
             ready
         }
 
+        // A timeout or command reset can invalidate an in-flight frame while native
+        // inference is running. Never publish segments from the previous generation.
+        if (generation.get() != frameGeneration || paused.get()) return
         // A segment callback may pause/reset/close VAD; never hold its JNI lock.
         segments.forEach { segment ->
-            if (!closed.get() && !failed.get() && !paused.get()) {
+            if (!closed.get() && !failed.get() && !paused.get() &&
+                generation.get() == frameGeneration
+            ) {
                 runCatching { onSpeechSegment(segment, SAMPLE_RATE) }
                     .onFailure(::reportProcessingError)
             }
@@ -86,6 +93,7 @@ class SherpaSileroVadProcessor(
     fun pause() {
         if (closed.get() || failed.get()) return
         paused.set(true)
+        generation.incrementAndGet()
         dispatcher.clearPendingFrames()
     }
 
@@ -93,6 +101,7 @@ class SherpaSileroVadProcessor(
     fun resetAndResume() {
         if (closed.get() || failed.get()) return
         paused.set(true)
+        generation.incrementAndGet()
         dispatcher.clearPendingFrames()
         synchronized(nativeLock) {
             if (!closed.get() && !failed.get()) runCatching { vad.reset() }
@@ -103,15 +112,20 @@ class SherpaSileroVadProcessor(
     /** Reset without changing the current pause state. */
     fun reset() {
         if (closed.get() || failed.get()) return
+        val wasPaused = paused.get()
+        paused.set(true)
+        generation.incrementAndGet()
         dispatcher.clearPendingFrames()
         synchronized(nativeLock) {
             if (!closed.get() && !failed.get()) runCatching { vad.reset() }
         }
+        if (!wasPaused && !closed.get() && !failed.get()) paused.set(false)
     }
 
     private fun reportProcessingError(error: Throwable) {
         if (closed.get() || !failed.compareAndSet(false, true)) return
         paused.set(true)
+        generation.incrementAndGet()
         dispatcher.clearPendingFrames()
         runCatching { onProcessingError(error) }
     }
