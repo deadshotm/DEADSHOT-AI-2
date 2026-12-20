@@ -14,12 +14,31 @@ import java.security.MessageDigest
  * Encrypted metadata binding a generated review MP4 to its exact timeline revision.
  * The MP4 itself remains in app-private storage and is hash/probe checked on load.
  */
+data class CreatorFinalExportArtifact(
+    val projectId: String,
+    val timelineSha256: String,
+    val previewSha256: String,
+    val file: File,
+    val sha256: String,
+    val width: Int,
+    val height: Int,
+    val durationMillis: Long,
+    val qaChecks: List<String>,
+    val createdAtEpochMs: Long
+)
+
+/**
+ * Encrypted metadata for final MP4s that passed independent media QA.
+ * Final files are immutable, hash-addressed project artifacts; a new timeline/preview
+ * creates a new filename rather than overwriting an earlier approved export.
+ */
 class CreatorPreviewArtifactStore(
     privateProjectsDirectory: File,
     private val protector: CreatorProjectDataProtector,
     private val mediaProbe: CreatorVideoMediaProbe = AndroidCreatorVideoMediaProbe()
 ) {
-    private val root = File(privateProjectsDirectory, "preview-approvals")
+    private val projectsRoot = privateProjectsDirectory.canonicalFile
+    private val root = File(projectsRoot, "preview-approvals")
 
     init { ensureDirectory(root) }
 
@@ -113,6 +132,149 @@ class CreatorPreviewArtifactStore(
         )
     }
 
+    @Synchronized
+    fun saveFinal(
+        projectId: String,
+        timelineSha256: String,
+        previewSha256: String,
+        qa: CreatorIndependentMediaQaReceipt
+    ): CreatorFinalExportArtifact {
+        require(timelineSha256.matches(SHA256_PATTERN) && previewSha256.matches(SHA256_PATTERN)) {
+            "Final export timeline/preview checksum is malformed."
+        }
+        require(qa.passed && qa.issues.isEmpty() && qa.checks.isNotEmpty()) {
+            "Only an independently passed MP4 QA receipt can be persisted as a final export."
+        }
+        val directory = renderDirectory(projectId)
+        requireInside(directory, qa.file)
+        require(qa.file.isFile && qa.file.canRead() && qa.file.length() > MIN_PREVIEW_BYTES) {
+            "Final MP4 is missing or incomplete."
+        }
+        require(qa.sha256.matches(SHA256_PATTERN) && sha256(qa.file).equals(qa.sha256, ignoreCase = true)) {
+            "Final MP4 checksum does not match its independent QA receipt."
+        }
+        val facts = mediaProbe.inspect(qa.file)
+        require(
+            facts.videoMime in setOf("video/avc", "video/h264") &&
+                facts.audioMime == "audio/mp4a-latm" &&
+                facts.width in 2..2_560 && facts.height in 2..2_560 &&
+                maxOf(facts.width, facts.height) <= 2_560 &&
+                minOf(facts.width, facts.height) <= 1_440 &&
+                facts.durationMillis > 0L &&
+                facts.audioSampleRate == 48_000 && facts.audioChannelCount == 2
+        ) { "Final MP4 failed the persisted media-probe contract." }
+
+        val artifact = CreatorFinalExportArtifact(
+            projectId = projectId,
+            timelineSha256 = timelineSha256,
+            previewSha256 = previewSha256,
+            file = qa.file.canonicalFile,
+            sha256 = qa.sha256.lowercase(),
+            width = facts.width,
+            height = facts.height,
+            durationMillis = facts.durationMillis,
+            qaChecks = qa.checks.take(MAX_QA_CHECKS),
+            createdAtEpochMs = System.currentTimeMillis()
+        )
+        val json = JSONObject()
+            .put("schema_version", FINAL_SCHEMA_VERSION)
+            .put("project_id", artifact.projectId)
+            .put("timeline_sha256", artifact.timelineSha256)
+            .put("preview_sha256", artifact.previewSha256)
+            .put("final_path", artifact.file.canonicalPath)
+            .put("final_sha256", artifact.sha256)
+            .put("width", artifact.width)
+            .put("height", artifact.height)
+            .put("duration_ms", artifact.durationMillis)
+            .put("created_at", artifact.createdAtEpochMs)
+            .put("qa_checks", JSONArray(artifact.qaChecks))
+            .toString()
+        val encrypted = protector.encrypt(json.toByteArray(Charsets.UTF_8))
+        require(encrypted.size in 1..MAX_METADATA_BYTES) { "Final export metadata is empty or oversized." }
+        val receiptName = "${timelineSha256.lowercase()}-${previewSha256.lowercase()}.dscp"
+        atomicWrite(File(finalReceiptsDirectory(projectId), receiptName), encrypted)
+        return artifact
+    }
+
+    @Synchronized
+    fun loadFinal(
+        projectId: String,
+        expectedTimelineSha256: String,
+        expectedPreviewSha256: String
+    ): CreatorFinalExportArtifact? {
+        require(expectedTimelineSha256.matches(SHA256_PATTERN) && expectedPreviewSha256.matches(SHA256_PATTERN)) {
+            "Expected final export checksums are malformed."
+        }
+        val receiptName = "${expectedTimelineSha256.lowercase()}-${expectedPreviewSha256.lowercase()}.dscp"
+        val manifest = File(finalReceiptsDirectory(projectId), receiptName)
+        if (!manifest.isFile) return null
+        require(manifest.length() in 1..MAX_METADATA_BYTES.toLong()) {
+            "Final export metadata is empty or oversized."
+        }
+        val json = JSONObject(String(protector.decrypt(manifest.readBytes()), Charsets.UTF_8))
+        require(json.getInt("schema_version") == FINAL_SCHEMA_VERSION && json.getString("project_id") == projectId) {
+            "Final export metadata does not belong to this project."
+        }
+        val timelineHash = json.getString("timeline_sha256")
+        val previewHash = json.getString("preview_sha256")
+        require(timelineHash.equals(expectedTimelineSha256, true) && previewHash.equals(expectedPreviewSha256, true)) {
+            "Final export metadata is not bound to the current timeline and approved preview."
+        }
+        val finalFile = File(json.getString("final_path")).canonicalFile
+        requireInside(renderDirectory(projectId), finalFile)
+        require(finalFile.isFile && finalFile.canRead() && finalFile.length() > MIN_PREVIEW_BYTES) {
+            "Saved final MP4 is missing or incomplete."
+        }
+        val digest = json.getString("final_sha256")
+        require(digest.matches(SHA256_PATTERN) && sha256(finalFile).equals(digest, true)) {
+            "Saved final MP4 failed its SHA-256 check."
+        }
+        val facts = mediaProbe.inspect(finalFile)
+        val width = json.getInt("width")
+        val height = json.getInt("height")
+        val duration = json.getLong("duration_ms")
+        require(
+            facts.width == width && facts.height == height && facts.durationMillis == duration &&
+                facts.videoMime in setOf("video/avc", "video/h264") &&
+                facts.audioMime == "audio/mp4a-latm" &&
+                facts.audioSampleRate == 48_000 && facts.audioChannelCount == 2 &&
+                maxOf(width, height) <= 2_560 && minOf(width, height) <= 1_440
+        ) { "Saved final MP4 failed media-probe verification." }
+        val checks = json.optJSONArray("qa_checks") ?: JSONArray()
+        require(checks.length() > 0) { "Saved final export has no independent QA checks." }
+        return CreatorFinalExportArtifact(
+            projectId = projectId,
+            timelineSha256 = timelineHash,
+            previewSha256 = previewHash,
+            file = finalFile,
+            sha256 = digest,
+            width = width,
+            height = height,
+            durationMillis = duration,
+            qaChecks = (0 until checks.length()).map { checks.getString(it).take(500) },
+            createdAtEpochMs = json.getLong("created_at")
+        )
+    }
+
+    @Synchronized
+    fun listFinalExports(projectId: String): List<CreatorFinalExportArtifact> {
+        val directory = finalReceiptsDirectory(projectId)
+        return directory.listFiles { file -> file.isFile && file.extension == "dscp" }
+            .orEmpty()
+            .mapNotNull { file ->
+                runCatching {
+                    val json = JSONObject(String(protector.decrypt(file.readBytes()), Charsets.UTF_8))
+                    loadFinal(
+                        projectId,
+                        json.getString("timeline_sha256"),
+                        json.getString("preview_sha256")
+                    )
+                }.getOrNull()
+            }
+            .distinctBy { it.sha256 }
+            .sortedByDescending { it.createdAtEpochMs }
+    }
+
     private fun previewsDirectory(projectId: String): File {
         require(projectId.matches(PROJECT_ID_PATTERN)) { "Creator project ID is invalid." }
         val projectDirectory = File(root, projectId).canonicalFile
@@ -121,6 +283,23 @@ class CreatorPreviewArtifactStore(
         require(directory.parentFile == projectDirectory) {
             "Preview directory escapes the project store."
         }
+        return directory
+    }
+
+    private fun renderDirectory(projectId: String): File {
+        require(projectId.matches(PROJECT_ID_PATTERN)) { "Creator project ID is invalid." }
+        val projectDirectory = File(projectsRoot, projectId).canonicalFile
+        val directory = File(projectDirectory, "render").canonicalFile
+        ensureDirectory(directory)
+        require(directory.parentFile == projectDirectory) { "Final render directory escapes the project store." }
+        return directory
+    }
+
+    private fun finalReceiptsDirectory(projectId: String): File {
+        val projectDirectory = File(root, projectId).canonicalFile
+        val directory = File(projectDirectory, "final-exports").canonicalFile
+        ensureDirectory(directory)
+        require(directory.parentFile == projectDirectory) { "Final export metadata directory escapes the project store." }
         return directory
     }
 
@@ -169,9 +348,11 @@ class CreatorPreviewArtifactStore(
 
     private companion object {
         const val SCHEMA_VERSION = 1
+        const val FINAL_SCHEMA_VERSION = 1
         const val MANIFEST_FILE = "preview-manifest.dscp"
         const val MAX_METADATA_BYTES = 32 * 1024
         const val MAX_WARNINGS = 64
+        const val MAX_QA_CHECKS = 64
         const val MIN_PREVIEW_BYTES = 1_024L
         val PROJECT_ID_PATTERN = Regex("[A-Za-z0-9._-]{4,64}")
         val SHA256_PATTERN = Regex("[a-fA-F0-9]{64}")
