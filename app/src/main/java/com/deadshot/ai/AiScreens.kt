@@ -450,7 +450,7 @@ fun AssistantChatScreen(
                         val approvalCommand = Regex(
                             "^APPROVE SAVED CREATOR WORKFLOW ([A-Za-z0-9._-]{4,64}) STEP ([A-Za-z0-9._-]{1,64})$"
                         ).matchEntire(prompt.trim())
-                        val approvedWorkflowStepIds = approvalCommand?.groupValues?.get(2)?.let(::setOf).orEmpty()
+                        val approvedWorkflowStepIds = approvalCommand?.groupValues?.get(2)?.let { setOf(it) }.orEmpty()
                         val resumeProjectId = approvalCommand?.groupValues?.get(1)
                             ?: prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
                                 ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
