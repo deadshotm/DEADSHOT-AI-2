@@ -65,14 +65,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Always reconstruct from the complete legacy base archive plus the
-          # reviewed source overlay. The repository-root Gradle files are a
-          # partial overlay and must never shadow the complete Android project.
-          python3 tools/ci/universal_project.py prepare \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --github-output "$GITHUB_OUTPUT"
-          echo "source_mode=legacy-archive-plus-overlay" >> "$GITHUB_OUTPUT"
-
+          if [ -f "$GITHUB_WORKSPACE/app/build.gradle.kts" ] && [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
+            # Build the current reconstructed root app: it contains the new
+            # creator engines and UI. Verify that legacy foundation classes
+            # were restored into it rather than silently building an older ZIP.
+            REPO_ROOT="$GITHUB_WORKSPACE" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["REPO_ROOT"])
+          required = [
+              "app/src/main/java/com/deadshot/ai/core/domain/ActionRisk.kt",
+              "app/src/main/java/com/deadshot/ai/core/security/SecureVault.kt",
+              "app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/SkillRegistry.kt",
+              "app/src/main/java/com/deadshot/ai/core/device/DeviceProfile.kt",
+          ]
+          missing = [item for item in required if not (root / item).is_file()]
+          if missing:
+              raise SystemExit("Missing migrated foundation sources: " + ", ".join(missing))
+          print("Verified all five migrated legacy foundation source files.")
+          PY
+            echo "project_root=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+            echo "source_mode=reviewed-root-project" >> "$GITHUB_OUTPUT"
+            echo "Building the current reconstructed root Android project with restored foundation classes."
+          else
+            python3 tools/ci/universal_project.py prepare \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --github-output "$GITHUB_OUTPUT"
+            echo "source_mode=legacy-archive-fallback" >> "$GITHUB_OUTPUT"
+          fi
       - name: Capture reconstructed Android source for migration review
         shell: bash
         run: |
