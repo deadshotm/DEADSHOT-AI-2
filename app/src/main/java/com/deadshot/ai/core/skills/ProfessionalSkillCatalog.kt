@@ -123,15 +123,15 @@ object ProfessionalSkillCatalog {
 
     private val profiles = listOf(
         ProfessionalSkillProfile(
-            "research_verification", "Research & Evidence Verification",
-            "Create a traceable fact base and distinguish facts, inference and uncertainty.",
-            listOf("web_research", "source_ranker", "claim_evidence_ledger", "date_verifier"),
-            listOf("source ledger", "claim evidence map", "uncertainty register"),
+            "research_verification", "Scholarly Research & Evidence Intake",
+            "Retrieve Crossref and Europe PMC metadata/abstracts, attach exact source excerpts to provisional claims, and keep every claim pending until owner review. This is not general-web search or automatic truth verification.",
+            listOf("crossref_search", "europe_pmc_search", "exact_abstract_excerpt_validation", "pending_evidence_ledger"),
+            listOf("source metadata ledger", "pending claim evidence map", "owner-review queue"),
             listOf(
                 g("claim_coverage", "Every material claim maps to a claim-ledger entry."),
-                g("source_quality", "Primary and authoritative sources are preferred."),
-                g("corroboration", "High-impact claims are checked against independent sources."),
-                g("date_context", "Publication date and event date are distinguished."),
+                g("source_scope", "Only retrieved Crossref and Europe PMC records are represented as live sources."),
+                g("owner_review", "No claim is verified until an explicit owner review is recorded."),
+                g("date_context", "Provider publication year is retained when available."),
                 g("uncertainty", "Disputed or weak claims are labelled, not overstated."),
                 g("source_integrity", "No invented sources, quotations, URLs or metadata.")
             )
