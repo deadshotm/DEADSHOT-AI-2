@@ -33,12 +33,19 @@ class ProfessionalSkillCatalogTest {
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
         val timeline = profiles.single { it.id == "creator_timeline_materializer" }
+        val editor = profiles.single { it.id == "professional_video_editor" }
+        val sound = profiles.single { it.id == "sound_designer" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
-        assertEquals(12, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, editor.readiness)
+        assertEquals(SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS, sound.readiness)
+        assertEquals(11, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
         assertTrue(profiles.filterNot {
-            it.id in setOf("research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor")
+            it.id in setOf(
+                "research_verification", "voice_director", "creator_timeline_materializer",
+                "professional_video_editor", "sound_designer"
+            )
         }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
