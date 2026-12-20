@@ -14,6 +14,8 @@ import com.deadshot.ai.core.skills.SkillRegistry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 
 data class WorkflowStepSpec(
@@ -124,6 +126,12 @@ class WorkflowOrchestrator(
         }
 
         val results = LinkedHashMap<String, WorkflowStepResult>()
+        // onStep may persist encrypted project checkpoints and mutate owner-facing
+        // chat state. Parallel agents must never run those suspending callbacks concurrently.
+        val progressCallbackMutex = Mutex()
+        suspend fun emitProgress(step: WorkflowStepResult) {
+            progressCallbackMutex.withLock { onStep(step) }
+        }
         order.forEach { step -> restoredResults[step.id]?.let { results[step.id] = it } }
         val remaining = order.filterNot { restoredResults[it.id]?.status == WorkflowStepStatus.SUCCEEDED }
             .map { it.id }.toMutableSet()
@@ -194,7 +202,7 @@ class WorkflowOrchestrator(
             if (executable.isEmpty()) continue
 
             executable.forEach { step ->
-                onStep(
+                emitProgress(
                     WorkflowStepResult(
                         step.id,
                         step.skillId,
@@ -217,7 +225,7 @@ class WorkflowOrchestrator(
                             sensitivity = sensitivity,
                             ownerApproved = step.id in ownerApprovedStepIds
                         )
-                        onStep(completed)
+                        emitProgress(completed)
                         step.id to completed
                     }
                 }.awaitAll()
