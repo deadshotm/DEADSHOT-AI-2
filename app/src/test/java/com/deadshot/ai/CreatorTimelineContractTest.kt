@@ -168,6 +168,25 @@ class CreatorTimelineContractTest {
     }
 
     @Test
+    fun chartAndMapPlaceholdersAllowReviewPreviewButBlockFinalExport() {
+        listOf(
+            CreatorVisualTreatment.ANIMATED_CHART,
+            CreatorVisualTreatment.ANIMATED_MAP
+        ).forEach { treatment ->
+            val base = validProject()
+            val project = base.copy(
+                clips = base.clips.map { clip ->
+                    if (clip.id == "venus-visual") clip.copy(visualTreatment = treatment) else clip
+                }
+            )
+            val report = CreatorTimelineValidator.validate(project, trust)
+            assertTrue(report.mayRenderPreview)
+            assertTrue(report.warnings.any { it.code == "VISUAL_RENDERER_PLACEHOLDER" })
+            assertFalse(report.mayRenderFinal)
+        }
+    }
+
+    @Test
     fun unapprovedAssetRightsAllowReviewPreviewButBlockFinalExport() {
         val project = validProject()
         val report = CreatorTimelineValidator.validate(
