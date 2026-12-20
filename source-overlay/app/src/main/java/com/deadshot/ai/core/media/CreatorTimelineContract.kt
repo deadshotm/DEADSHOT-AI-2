@@ -187,7 +187,11 @@ object CreatorTimelineValidator {
                 blocker("NARRATION_BEAT_RANGE_INVALID", beat.id, "Narration beat must fit inside the project frame range.")
             }
             (beat.claimIds - trust.verifiedClaimIds).forEach { claimId ->
-                blocker("NARRATION_CLAIM_UNVERIFIED", beat.id, "Claim '$claimId' has no host-verified evidence.")
+                warning(
+                    "NARRATION_CLAIM_UNVERIFIED",
+                    beat.id,
+                    "Claim '$claimId' has no host-verified evidence; it may appear in an owner-review preview but must block final export."
+                )
             }
         }
 
@@ -230,10 +234,18 @@ object CreatorTimelineValidator {
                 blocker("CLIP_ASSET_UNKNOWN", clip.id, "Clip references undeclared asset '$it'.")
             }
             (clip.assetIds - trust.commerciallyClearedAssetIds).forEach {
-                blocker("CLIP_ASSET_RIGHTS_NOT_CLEARED", clip.id, "Asset '$it' has not been cleared for the intended commercial use.")
+                warning(
+                    "CLIP_ASSET_RIGHTS_NOT_CLEARED",
+                    clip.id,
+                    "Asset '$it' has not been cleared for the intended commercial use; it may appear in an owner-review preview but must block final export."
+                )
             }
             (clip.claimIds - trust.verifiedClaimIds).forEach {
-                blocker("CLIP_CLAIM_UNVERIFIED", clip.id, "Clip presents claim '$it' without host-verified evidence.")
+                warning(
+                    "CLIP_CLAIM_UNVERIFIED",
+                    clip.id,
+                    "Clip presents claim '$it' without host-verified evidence; it may appear in an owner-review preview but must block final export."
+                )
             }
             if (clip.track.isVisual) {
                 if (clip.visualTreatment == null) {
@@ -243,6 +255,15 @@ object CreatorTimelineValidator {
                     clip.motionDescription.isNullOrBlank()
                 ) {
                     blocker("MOTION_DESCRIPTION_MISSING", clip.id, "Moving visuals require an explicit motion direction.")
+                }
+                if (clip.visualTreatment == CreatorVisualTreatment.ANIMATED_CHART ||
+                    clip.visualTreatment == CreatorVisualTreatment.ANIMATED_MAP
+                ) {
+                    warning(
+                        "VISUAL_RENDERER_PLACEHOLDER",
+                        clip.id,
+                        "Chart/map treatments still render a data-required placeholder. They may appear in a review preview but must block final export until a real structured-data renderer is implemented."
+                    )
                 }
             } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank()) {
                 blocker("AUDIO_CLIP_HAS_VISUAL_FIELDS", clip.id, "Audio-only tracks cannot contain visual treatment fields.")
