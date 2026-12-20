@@ -626,6 +626,18 @@ Java_com_deadshot_ai_core_providers_QwenVisionNative_initializeProjector(
 }
 
 extern "C"
+JNIEXPORT void JNICALL
+Java_com_deadshot_ai_core_providers_QwenVisionNative_releaseProjector(
+        JNIEnv *,
+        jobject) {
+    if (g_mtmd) {
+        mtmd_free(g_mtmd);
+        g_mtmd = nullptr;
+    }
+    LOGi("Qwen3.5 vision projector released after image analysis");
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_deadshot_ai_core_providers_QwenVisionNative_processImagePrompt(
         JNIEnv *env,
