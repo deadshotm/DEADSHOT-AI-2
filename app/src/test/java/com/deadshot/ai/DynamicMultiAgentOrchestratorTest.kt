@@ -9,7 +9,8 @@ import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillConcurrencyMode
 import com.deadshot.ai.core.skills.SkillRegistry
-import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
+import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
@@ -57,23 +58,28 @@ class DynamicMultiAgentOrchestratorTest {
         val started = AtomicInteger(0)
         val bothStarted = CompletableDeferred<Unit>()
         val registry = SkillRegistry()
-        val profiles = listOf(
-            ProfessionalSkillCatalog.find("documentary_story_architect")!!,
-            ProfessionalSkillCatalog.find("documentary_scriptwriter")!!
-        )
-        profiles.forEach { profile ->
-            registry.register(
-                ModelAssistedSpecialistSkill(profile) {
-                    if (started.incrementAndGet() == 2) bothStarted.complete(Unit)
-                    val overlapped = withTimeoutOrNull(750) { bothStarted.await(); true } ?: false
-                    if (!overlapped) {
-                        Result.failure(IllegalStateException("Text specialist agents did not overlap."))
-                    } else {
-                        Result.success(ModelResponse("Provisional text output.", "test-provider"))
-                    }
+        val targetSkillIds = setOf("documentary_story_architect", "documentary_scriptwriter")
+        // Match DeadshotRuntime: execution readiness comes from runtimeProfiles(),
+        // never from the specified-only catalogue definitions returned by find().
+        val profiles = ProfessionalSkillCatalog.runtimeProfiles()
+            .filter { it.id in targetSkillIds }
+        assertEquals(targetSkillIds, profiles.map { it.id }.toSet())
+        assertTrue(profiles.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+
+        // Exercise the same registrar path used by the Android composition root.
+        ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
+            registry = registry,
+            profiles = profiles,
+            generate = { _: ModelRequest ->
+                if (started.incrementAndGet() == 2) bothStarted.complete(Unit)
+                val overlapped = withTimeoutOrNull(750) { bothStarted.await(); true } ?: false
+                if (!overlapped) {
+                    Result.failure(IllegalStateException("Text specialist agents did not overlap."))
+                } else {
+                    Result.success(ModelResponse("Provisional text output.", "test-provider"))
                 }
-            )
-        }
+            }
+        )
 
         val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, profiles)
             .execute(
