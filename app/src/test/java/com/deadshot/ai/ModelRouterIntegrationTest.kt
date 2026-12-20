@@ -8,6 +8,11 @@ import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
 import com.deadshot.ai.core.brain.ModelRouter
 import com.deadshot.ai.core.audio.requireVoiceMasterBrainReady
+import com.deadshot.ai.core.audio.AudioIntelligenceSessionFactory
+import com.deadshot.ai.core.audio.validateAudioCaptureStart
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import java.io.Closeable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,21 +91,35 @@ class ModelRouterIntegrationTest {
     }
 
     @Test
-    fun alwaysReadyVoiceRequiresLoadedLocalMasterBrain() {
+    fun alwaysReadyVoiceRequiresOwnerConsentPermissionAndLoadedLocalBrain() {
         val cloudOnlyBrain = DeadshotBrain(
             modelRouter = ModelRouter(listOf(StubProvider("cloud", supportsPersonalData = true)))
         )
-        val failure = runCatching {
-            requireVoiceMasterBrainReady(cloudOnlyBrain)
-        }.exceptionOrNull()
-        assertTrue(failure is IllegalStateException)
+        fun factoryFor(brain: DeadshotBrain) = object : AudioIntelligenceSessionFactory {
+            override fun validateBeforeCapture() = requireVoiceMasterBrainReady(brain)
+            override suspend fun create(context: Context, scope: CoroutineScope): Closeable? = null
+        }
+        val cloudFactory = factoryFor(cloudOnlyBrain)
+
+        assertTrue(runCatching {
+            validateAudioCaptureStart(false, true, cloudFactory)
+        }.exceptionOrNull()?.message?.contains("disabled by the owner") == true)
+        assertTrue(runCatching {
+            validateAudioCaptureStart(true, false, cloudFactory)
+        }.exceptionOrNull()?.message?.contains("Microphone permission") == true)
+        assertTrue(runCatching {
+            validateAudioCaptureStart(true, true, null)
+        }.exceptionOrNull()?.message?.contains("not initialized") == true)
+        assertTrue(runCatching {
+            validateAudioCaptureStart(true, true, cloudFactory)
+        }.exceptionOrNull() is IllegalStateException)
 
         val localBrain = DeadshotBrain(
             modelRouter = ModelRouter(listOf(
                 StubProvider("local", supportsPersonalData = true, isLocal = true)
             ))
         )
-        requireVoiceMasterBrainReady(localBrain)
+        validateAudioCaptureStart(true, true, factoryFor(localBrain))
     }
 
     @Test

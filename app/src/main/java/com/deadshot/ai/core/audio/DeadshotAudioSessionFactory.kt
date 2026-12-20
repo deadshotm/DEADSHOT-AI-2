@@ -227,6 +227,9 @@ class SileroVadCommandTranscriber(
 /** Service lifecycle bridge: only the foreground service owns the mic; runtime supplies processors. */
 fun interface AudioIntelligenceSessionFactory {
     suspend fun create(context: Context, scope: CoroutineScope): Closeable?
+
+    /** Synchronous preflight before Android is allowed to open the microphone. */
+    fun validateBeforeCapture() = Unit
 }
 
 object AudioIntelligenceServiceBridge {
@@ -234,7 +237,6 @@ object AudioIntelligenceServiceBridge {
     var factory: AudioIntelligenceSessionFactory? = null
 }
 
-/** Creates the local wake/ASR pipeline only after the owner has installed verified assets. */
 /**
  * Refuse to arm a background microphone session when the local Master Brain is unavailable.
  * This prevents the wake-word pipeline from accepting commands it cannot answer locally.
@@ -245,11 +247,14 @@ internal fun requireVoiceMasterBrainReady(brain: DeadshotBrain) {
     }
 }
 
+/** Creates the local wake/ASR pipeline only after owner consent and verified assets. */
 class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
 ) : AudioIntelligenceSessionFactory {
+    override fun validateBeforeCapture() = requireVoiceMasterBrainReady(brain)
+
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
         requireVoiceMasterBrainReady(brain)
         // All voice model weights are bundled in the APK. First activation copies

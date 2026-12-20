@@ -18,11 +18,35 @@ import android.os.Process
 import android.os.PowerManager
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.Closeable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Validate all owner/OS/engine preconditions before opening the microphone.
+ * Kept free of Android APIs so CI can simulate denied permission, owner opt-out,
+ * missing runtime wiring, and an unavailable local Master Brain.
+ */
+internal fun validateAudioCaptureStart(
+    ownerConsentEnabled: Boolean,
+    microphonePermissionGranted: Boolean,
+    factory: AudioIntelligenceSessionFactory?
+) {
+    check(ownerConsentEnabled) {
+        "Always-Ready microphone listening is disabled by the owner. Enable it explicitly in Security settings."
+    }
+    check(microphonePermissionGranted) {
+        "Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening."
+    }
+    val readyFactory = factory ?: throw IllegalStateException(
+        "The DEADSHOT Audio Intelligence engine is not initialized. Open the app and load the Master Brain before enabling listening."
+    )
+    readyFactory.validateBeforeCapture()
+}
 
 /**
  * Owner-started shared microphone capture.
@@ -49,8 +73,16 @@ class DeadshotAudioCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            failService("Microphone permission is not granted. Enable RECORD_AUDIO in Android Settings before starting DEADSHOT listening.")
+        try {
+            validateAudioCaptureStart(
+                ownerConsentEnabled = getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+                    .getBoolean("always_ready_voice_enabled", false),
+                microphonePermissionGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED,
+                factory = AudioIntelligenceServiceBridge.factory
+            )
+        } catch (error: Exception) {
+            failService(error.message ?: "Voice capture preflight failed. Microphone was not started.")
             return START_NOT_STICKY
         }
         try {
@@ -60,15 +92,14 @@ class DeadshotAudioCaptureService : Service() {
             if (running.get()) attachIntelligenceSession()
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        return if (running.get()) START_STICKY else START_NOT_STICKY
     }
 
     private fun failService(message: String) {
-        running.set(false)
-        AudioCaptureController.markActive(false)
-        releaseCpuWakeLock()
-        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        // A failed intelligence pipeline must not leave a microphone-only service running.
+        stopCapture()
         AudioUiStateStore.error(message)
         stopSelf()
     }
@@ -122,19 +153,27 @@ class DeadshotAudioCaptureService : Service() {
         if (!sessionAttachStarted.compareAndSet(false, true)) return
         serviceScope.launch {
             try {
-                val session = AudioIntelligenceServiceBridge.factory?.create(applicationContext, serviceScope)
+                val factory = AudioIntelligenceServiceBridge.factory
+                    ?: throw IllegalStateException("The local Audio Intelligence factory is not initialized.")
+                val session = factory.create(applicationContext, serviceScope)
                 if (!running.get()) {
                     session?.close()
-                } else if (session == null) {
-                    sessionAttachStarted.set(false)
-                    AudioUiStateStore.idle("Microphone is active, but verified Wake Word + Whisper model packs are not both installed.")
                 } else {
+                    val readySession = session ?: throw IllegalStateException(
+                        "Verified DEADSHOT Wake Word, Whisper Tiny and Silero VAD assets are unavailable."
+                    )
                     intelligenceSession?.close()
-                    intelligenceSession = session
+                    intelligenceSession = readySession
                 }
-            } catch (error: Throwable) {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 sessionAttachStarted.set(false)
-                AudioUiStateStore.error("Audio intelligence could not start: ${error.message ?: "unknown error"}")
+                withContext(Dispatchers.Main.immediate) {
+                    if (running.get()) {
+                        failService("Audio intelligence could not start; microphone capture was stopped: ${error.message ?: "unknown error"}")
+                    }
+                }
             }
         }
     }
