@@ -120,6 +120,30 @@ class WorkflowOrchestratorTest {
         assertTrue(result.steps.single().message.contains("No media was rendered"))
     }
 
+ 
+    @Test
+    fun registeredPartialEngineCanRunItsSupportedSubsetAndReportsLimitations() = runBlocking {
+        val profile = com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+            .find("sound_designer")!!
+            .copy(readiness = com.deadshot.ai.core.skills.SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS)
+        val registry = SkillRegistry().apply {
+            register(testSkill(profile.id) {
+                Result.success("Narration-only PCM WAV artifact · licensed music and SFX not included")
+            })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, listOf(profile))
+        val result = runner.execute(
+            WorkflowPlan("partial-engine01", "Partial sound engine", listOf(
+                WorkflowStepSpec("sound", profile.id, "Create the supported narration master")
+            )),
+            sensitivity = com.deadshot.ai.core.brain.DataSensitivity.PUBLIC
+        )
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.single().status)
+        assertTrue(result.steps.single().message.contains("PARTIAL ENGINE OUTPUT"))
+        assertTrue(result.steps.single().message.contains("Narration-only PCM WAV artifact"))
+    }
+
     @Test
     fun cyclicPlanIsBlockedBeforeAnySkillRuns() = runBlocking {
         var invoked = false
