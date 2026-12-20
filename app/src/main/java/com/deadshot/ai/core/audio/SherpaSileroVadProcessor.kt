@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Native VAD processing runs on a bounded serial worker, not on AudioRecord's
  * capture thread. Callbacks are emitted after the native lock is released so
- * consumers may safely reset or close the processor.
+ * consumers may safely pause, reset or close the processor.
  */
 class SherpaSileroVadProcessor(
     modelPath: String,
@@ -19,6 +19,8 @@ class SherpaSileroVadProcessor(
     private val onSpeechSegment: (FloatArray, Int) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val failed = AtomicBoolean(false)
+    private val paused = AtomicBoolean(false)
     private val nativeLock = Any()
     private val vad = Vad(
         config = VadModelConfig(
@@ -28,7 +30,7 @@ class SherpaSileroVadProcessor(
                 minSilenceDuration = 0.35f,
                 minSpeechDuration = 0.25f,
                 windowSize = 512,
-                maxSpeechDuration = 12.0f,
+                maxSpeechDuration = 15.0f,
             ),
             sampleRate = SAMPLE_RATE,
             numThreads = 1,
@@ -40,9 +42,7 @@ class SherpaSileroVadProcessor(
     private val dispatcher = BoundedAudioFrameDispatcher(
         maxQueuedFrames = MAX_QUEUED_FRAMES,
         processFrame = ::processFrame,
-        onProcessingError = { error ->
-            if (!closed.get()) runCatching { onProcessingError(error) }
-        },
+        onProcessingError = ::reportProcessingError,
         onClose = {
             synchronized(nativeLock) {
                 runCatching { vad.reset() }
@@ -52,14 +52,16 @@ class SherpaSileroVadProcessor(
     )
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        if (closed.get() || failed.get() || paused.get() ||
+            sampleRate != SAMPLE_RATE || samples.isEmpty()
+        ) return
         dispatcher.submit(samples)
     }
 
     private fun processFrame(samples: FloatArray, discontinuity: Boolean) {
-        if (closed.get()) return
+        if (closed.get() || failed.get() || paused.get()) return
         val segments = synchronized(nativeLock) {
-            if (closed.get()) return
+            if (closed.get() || failed.get() || paused.get()) return
             if (discontinuity) vad.reset()
             vad.acceptWaveform(samples)
             val ready = ArrayList<FloatArray>()
@@ -71,19 +73,47 @@ class SherpaSileroVadProcessor(
             ready
         }
 
-        // Never call application code while holding the native VAD lock.
+        // A segment callback may pause/reset/close VAD; never hold its JNI lock.
         segments.forEach { segment ->
-            if (!closed.get()) {
+            if (!closed.get() && !failed.get() && !paused.get()) {
                 runCatching { onSpeechSegment(segment, SAMPLE_RATE) }
-                    .onFailure { error -> runCatching { onProcessingError(error) } }
+                    .onFailure(::reportProcessingError)
             }
         }
     }
 
-    fun reset() {
-        if (!closed.get()) synchronized(nativeLock) {
-            if (!closed.get()) runCatching { vad.reset() }
+    /** Stop accepting/processing frames while Whisper consumes the completed segment. */
+    fun pause() {
+        if (closed.get() || failed.get()) return
+        paused.set(true)
+        dispatcher.clearPendingFrames()
+    }
+
+    /** Drop stale frames, reset native state, and resume for the next command. */
+    fun resetAndResume() {
+        if (closed.get() || failed.get()) return
+        paused.set(true)
+        dispatcher.clearPendingFrames()
+        synchronized(nativeLock) {
+            if (!closed.get() && !failed.get()) runCatching { vad.reset() }
         }
+        if (!closed.get() && !failed.get()) paused.set(false)
+    }
+
+    /** Reset without changing the current pause state. */
+    fun reset() {
+        if (closed.get() || failed.get()) return
+        dispatcher.clearPendingFrames()
+        synchronized(nativeLock) {
+            if (!closed.get() && !failed.get()) runCatching { vad.reset() }
+        }
+    }
+
+    private fun reportProcessingError(error: Throwable) {
+        if (closed.get() || !failed.compareAndSet(false, true)) return
+        paused.set(true)
+        dispatcher.clearPendingFrames()
+        runCatching { onProcessingError(error) }
     }
 
     override fun close() {
