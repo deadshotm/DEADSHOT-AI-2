@@ -1027,8 +1027,8 @@
     },
     {
       "path": "tools/ci/test_qwen_vision_contract.py",
-      "sha": "c9967322434921d819ec6eac06cf2f5c0af6d986",
-      "size": 5818,
+      "sha": "ef02d70d29311eb6142cf9d575e38514c2db1010",
+      "size": 5984,
       "storage": "direct"
     },
     {
@@ -1051,8 +1051,8 @@
     },
     {
       "path": "tools/ci/verify_apk.py",
-      "sha": "3e0bd914d4124780769c59dd0fa08a46780b530f",
-      "size": 14611,
+      "sha": "90171757a126eaced681e2d705b3f8dc2d1d5d52",
+      "size": 15417,
       "storage": "direct"
     }
   ]
