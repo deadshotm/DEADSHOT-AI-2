@@ -316,7 +316,7 @@ class CreatorTimelineMaterializerSkill(
             durationFrames = projectDurationFrames,
             primaryNarratorId = manifest.narratorProfileId,
             narrationBeats = beats,
-            assets = emptyList(),
+            assets = selectedAssets.values.toList(),
             clips = clips
         )
 
