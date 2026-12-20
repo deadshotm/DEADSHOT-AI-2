@@ -318,7 +318,11 @@ fun CreatorTimelinePreviewScreen(
                     evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
                 }
                 evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
-                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                val updatedTrust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                trust = updatedTrust
+                if (project?.let { CreatorTimelineValidator.validate(it, updatedTrust).mayRenderFinal } != true) {
+                    finalFile = null
+                }
                 stage = "Evidence review saved. Timeline trust has been recalculated."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Evidence review failed."
