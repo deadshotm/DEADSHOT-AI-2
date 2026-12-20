@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,11 +39,11 @@ import kotlinx.coroutines.delay
 
 private val HomeInk = Color(0xFF020817)
 private val HomeText = Color(0xFFF0F7FF)
-private val HomeMuted = Color(0xFFB5BBC6)
-private val HomeCyan = Color(0xFFD6DCE5)
-private val HomeBlue = Color(0xFFD63B52)
-private val HomeViolet = Color(0xFFEF7183)
-private val HomePanel = Color(0xD9101219)
+private val HomeMuted = Color(0xFFB5CBE8)
+private val HomeCyan = Color(0xFF45D9FF)
+private val HomeBlue = Color(0xFF276BFF)
+private val HomeViolet = Color(0xFFAB5CFF)
+private val HomePanel = Color(0xB9091830)
 
 /** Lightweight press feedback shared by the Home controls and tappable Orb. */
 @Composable
@@ -64,8 +63,8 @@ internal fun Modifier.deadshotPressFeedback(onClick: () -> Unit): Modifier {
             scaleX = scale
             scaleY = scale
         }
-        .semantics { role = Role.Button }
         .clickable(
+            role = Role.Button,
             interactionSource = interactionSource,
             indication = null,
             onClick = onClick

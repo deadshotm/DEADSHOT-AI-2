@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
 private val PanelRaised = Color(0xFF171C26)
-private val Crimson = Color(0xFFD63B52)
+private val PrimaryAccent = Color(0xFF45D9FF)
 private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
@@ -69,11 +69,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Crimson,
+                    primary = PrimaryAccent,
                     onPrimary = Color.White,
                     secondary = Silver,
                     onSecondary = Obsidian,
-                    tertiary = Crimson,
+                    tertiary = PrimaryAccent,
                     background = Obsidian,
                     onBackground = Silver,
                     surface = Panel,
@@ -443,7 +443,7 @@ private fun CreatorStudioScreen(
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = if (selected) Color(0xFFFF8999) else Silver
                         ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Crimson else Line)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) PrimaryAccent else Line)
                     ) {
                         Row(
                             Modifier.fillMaxWidth(),
@@ -576,7 +576,7 @@ private fun CreatorStudioScreen(
                     },
                     enabled = !loadingIdeas && ideaBrief.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)
                 ) {
                     Text(if (loadingIdeas) "GENERATING TOPICS…" else "GENERATE TOPIC IDEAS")
                 }
@@ -590,7 +590,7 @@ private fun CreatorStudioScreen(
                         shape = RoundedCornerShape(12.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (topic == idea.title) Crimson else Line
+                            if (topic == idea.title) PrimaryAccent else Line
                         ),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = if (topic == idea.title) Color(0xFFFF8999) else Silver
@@ -645,7 +645,7 @@ private fun CreatorStudioScreen(
                             ),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                if (selected) Crimson else Line
+                                if (selected) PrimaryAccent else Line
                             )
                         ) {
                             Row(
@@ -676,7 +676,7 @@ private fun CreatorStudioScreen(
                     enabled = topic.isNotBlank() && !loadingIdeas,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)
                 ) {
                     Text("START PLANNING WORKFLOW · RENDER BLOCKED", fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
                 }
@@ -773,7 +773,7 @@ private fun SecurityScreen(
                 Text("YOUTUBE CHANNEL AUTHORIZATION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("Connect the Google account that owns The Cosmic Lens. DEADSHOT requests YouTube read, upload, account management and Analytics permissions. Uploads, metadata edits, comment replies and moderation still require fresh owner approval for the exact action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)) {
                     Text(if (runtime.youtubeOAuthSession.connectedState.value) "REAUTHORIZE / REFRESH YOUTUBE ACCESS" else "CONNECT GOOGLE / YOUTUBE")
                 }
                 if (runtime.youtubeOAuthSession.connectedState.value) {
@@ -830,7 +830,7 @@ private fun SecurityScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)
                 ) {
                     Text(if (accessibilityInstalled && accessibilityEnabled) "OPEN ACCESSIBILITY SETTINGS" else "ENABLE PHONE CONTROL")
                 }
@@ -1029,7 +1029,7 @@ private fun SecurityScreen(
                         },
                         enabled = !audioCaptureEnabled,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)
                     ) { Text("ENABLE ALWAYS-READY", fontSize = 9.sp) }
                     OutlinedButton(
                         onClick = {
@@ -1126,7 +1126,7 @@ private fun SecurityNote(title: String, description: String) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Box(Modifier.padding(top = 4.dp).size(6.dp).background(Crimson, CircleShape))
+            Box(Modifier.padding(top = 4.dp).size(6.dp).background(PrimaryAccent, CircleShape))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
