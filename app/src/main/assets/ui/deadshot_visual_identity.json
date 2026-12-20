@@ -1,0 +1,84 @@
+{
+  "product": "DEADSHOT AI",
+  "decision_status": "FINAL_USER_APPROVED_VISUAL_DIRECTION",
+  "supersedes": [
+    "previous Orb #10 artwork",
+    "previous Home Screen background #6 implementation",
+    "previous interim Home Screen mockups"
+  ],
+  "visual_identity": {
+    "app_logo": {
+      "selected": "DEADSHOT AI wordmark",
+      "treatment": "metallic white lettering with cyan-blue edge light and violet AI accent"
+    },
+    "ai_orb": {
+      "selected": "User-approved metallic spiral emblem from the latest uploaded Home Screen reference",
+      "appearance": "metallic silver spiral blades around a luminous cyan-blue-violet core with sweeping blue and violet orbital energy trails",
+      "must_not_include": [
+        "brain icon",
+        "brain silhouette",
+        "brain texture",
+        "previous Orb #10 artwork"
+      ],
+      "interaction_states": [
+        "IDLE",
+        "LISTENING",
+        "THINKING",
+        "SPEAKING",
+        "PROCESSING",
+        "ERROR"
+      ],
+      "implementation": "native Compose Canvas spiral with state-aware rotation, glow and pulse; not a static bitmap"
+    },
+    "home_background": {
+      "selected": "Latest user-uploaded DEADSHOT AI Home Screen reference",
+      "composition": [
+        "hooded sentinel centered in upper half",
+        "large luminous icy-blue full moon behind sentinel",
+        "dark futuristic city structures on both sides",
+        "deep black/navy atmosphere with electric blue and violet energy",
+        "illuminated circular platform beneath the AI Orb"
+      ],
+      "note": "Native Compose approximation until a standalone approved background asset is available; never use screenshot with text baked in as wallpaper"
+    },
+    "home_layout": {
+      "brand": "DEADSHOT AI",
+      "tagline": "YOUR ULTIMATE AI ASSISTANT",
+      "top_controls": [
+        "settings",
+        "online/offline state",
+        "active model"
+      ],
+      "primary_action": "Tap to Talk",
+      "secondary_line": "Speak • Ask • Create",
+      "bottom_navigation": [
+        "Home",
+        "History",
+        "Studio",
+        "Security"
+      ]
+    }
+  },
+  "runtime_contract": {
+    "orb_is_primary_interaction_surface": true,
+    "tap_orb_or_talk_button": "open voice conversation after microphone permission",
+    "listening": "orb uses a gentle active pulse and faster rotation",
+    "thinking": "orb rotation and core glow accelerate",
+    "speaking": "orb uses a faster steady pulse; amplitude synchronization requires an audio-level feed",
+    "idle": "slow subtle rotation and pulse",
+    "status_source": "actual connectivity, Master Brain and voice runtime state; never hardcode READY or ONLINE",
+    "accessibility": "state-aware content description and separate accessible Talk action"
+  },
+  "target": {
+    "platform": "Android",
+    "min_api": 30,
+    "device_profile": "Android 11, ARM64, 6 GB RAM",
+    "rendering": "native Jetpack Compose; lightweight vector Canvas, no oversized background bitmap",
+    "network": "visual UI remains usable offline"
+  },
+  "implementation_notes": [
+    "Orb is native and state-driven; exact raster fidelity to reference is not claimed.",
+    "Pixel-exact background requires a standalone approved artwork asset.",
+    "No APK build or physical-device validation is complete until the new CI and target-device checks pass."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_id": "DEADSHOT_CORE_KNOWLEDGE",
+  "status": "development",
+  "modules": [
+    {"id":"gi_reasoning_basics","category_id":"general_intelligence","title":"Reasoning Fundamentals","topics":["logic","problem decomposition","evidence evaluation","uncertainty","decision making"],"status":"planned"},
+    {"id":"cs_foundations","category_id":"computer_science","title":"Computer Science Foundations","topics":["data structures","algorithms","operating systems","networks","databases"],"status":"planned"},
+    {"id":"android_architecture","category_id":"android_development","title":"Android Development Foundations","topics":["Kotlin","Android lifecycle","Jetpack Compose","permissions","background work","app storage"],"status":"planned"},
+    {"id":"ai_ml_foundations","category_id":"artificial_intelligence","title":"AI and Machine Learning Foundations","topics":["machine learning concepts","neural networks","inference","fine tuning","retrieval augmented generation","model evaluation"],"status":"planned"},
+    {"id":"memory_systems","category_id":"memory_learning","title":"Memory and Learning Systems","topics":["working memory","long term memory","knowledge organization","feedback curation","versioning","rollback"],"status":"planned"},
+    {"id":"research_method","category_id":"research_knowledge","title":"Research and Knowledge Verification","topics":["source quality","fact checking","citation records","conflicting evidence","knowledge freshness"],"status":"planned"},
+    {"id":"agent_orchestration","category_id":"agents_automation","title":"Agents and Task Orchestration","topics":["task planning","tool registry","execution state","approval gates","verification","failure recovery"],"status":"planned"},
+    {"id":"voice_vision_foundations","category_id":"voice_vision","title":"Voice and Vision Foundations","topics":["speech recognition","text to speech","OCR","image understanding","consent based screen capture"],"status":"planned"},
+    {"id":"security_foundations","category_id":"security_privacy","title":"Security and Privacy Foundations","topics":["least privilege","Android permission model","encryption","secret management","data minimization","audit logs"],"status":"planned"},
+    {"id":"creator_workflows","category_id":"creator_studio","title":"Creator Studio Foundations","topics":["research","story structure","storyboarding","visual direction","sound design","editing quality control","metadata"],"status":"planned"}
+  ],
+  "content_policy": {
+    "require_source_for_factual_content": true,
+    "require_license_review_before_import": true,
+    "mark_unverified_content": true,
+    "never_claim_planned_modules_are_active": true
+  }
+}

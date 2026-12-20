@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deadshot_accessibility_service_label">DEADSHOT AI Phone Control</string>
+    <string name="deadshot_accessibility_description">Allows DEADSHOT AI to perform owner-requested accessibility actions and, when explicitly requested, inspect supported on-screen interface content. It does not bypass Android security or access protected windows.</string>
+</resources>
