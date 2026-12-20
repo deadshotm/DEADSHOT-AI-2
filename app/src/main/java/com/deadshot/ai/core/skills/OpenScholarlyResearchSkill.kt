@@ -73,7 +73,6 @@ class OpenScholarlyResearchSkill(
                 ?: response.text.take(MAX_SYNTHESIS_CHARS)
             val records = intake?.records.orEmpty()
             val sourceManifest = report.asPromptContext(MAX_SOURCE_MANIFEST_CHARS)
-            val records = intake?.records.orEmpty()
             Result.success(
                 buildString {
                     appendLine("[LIVE OPEN SCHOLARLY METADATA — NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION]")
