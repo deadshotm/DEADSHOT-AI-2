@@ -149,6 +149,7 @@ class DeadshotRuntime(context: Context) {
             OpenScholarlyResearchSkill(
                 profile = researchProfile,
                 repository = OpenScholarlyResearchRepository(),
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
                 generate = { request -> brain.generate(request) }
             )
         )
