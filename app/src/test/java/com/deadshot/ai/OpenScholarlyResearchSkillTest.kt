@@ -59,6 +59,7 @@ class OpenScholarlyResearchSkillTest {
         assertEquals(CreatorClaimReviewStatus.PENDING, saved.status)
         assertTrue(ledger.verifiedClaimIds().isEmpty())
         projectsRoot.deleteRecursively()
+        Unit
     }
 
     @Test
