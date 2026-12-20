@@ -68,7 +68,6 @@ class CreatorTimelineCanvasRenderer(
         }
 
         val active = CreatorFrameMath.activeVisuals(project, frameIndex)
-        require(active.isNotEmpty()) { "No visual clip is active at this frame." }
 
         val canvasSpec = project.canvas
         val pixelCount = canvasSpec.width.toLong() * canvasSpec.height.toLong()
@@ -254,24 +253,76 @@ class CreatorTimelineCanvasRenderer(
         val cx = width * 0.68f
         val cy = height * 0.48f
         val radius = min(width, height) * 0.22f
+        val p = progress.coerceIn(0f, 1f)
+        val scale = min(width, height)
+
+        // Soft luminous core and concentric technical rings.
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(38, 113, 205)
+            alpha = (24 + 46 * p).toInt()
+            setShadowLayer(radius * 0.65f, 0f, 0f, ACCENT)
+        }
+        canvas.drawCircle(cx, cy, radius * (0.62f + 0.08f * p), halo)
+        halo.clearShadowLayer()
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ACCENT
             style = Paint.Style.STROKE
-            strokeWidth = max(2f, min(width, height) * 0.003f)
-            alpha = 170
+            strokeWidth = max(2f, scale * 0.0025f)
+            alpha = 175
         }
         canvas.drawCircle(cx, cy, radius, ring)
-        ring.alpha = 85
+        ring.alpha = 78
         canvas.drawCircle(cx, cy, radius * 1.32f, ring)
+        canvas.drawCircle(cx, cy, radius * 1.52f, ring)
+
+        // Sequential radial ticks create a clear build/reveal rather than a static emblem.
+        val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(125, 198, 255)
+            strokeWidth = max(1.5f, scale * 0.002f)
+            alpha = 185
+        }
+        repeat(36) { index ->
+            if (index / 36f <= p) {
+                val angle = Math.toRadians(index * 10.0 - 90.0)
+                val inner = radius * 1.39f
+                val outer = radius * if (index % 3 == 0) 1.58f else 1.49f
+                val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
+                val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
+                val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
+                val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
+                canvas.drawLine(x1, y1, x2, y2, tick)
+            }
+        }
+
+        // Orbiting tracer and animated sweep communicate motion and progression.
+        val orbit = RectF(cx - radius * 1.22f, cy - radius * 0.58f, cx + radius * 1.22f, cy + radius * 0.58f)
+        val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(91, 173, 244)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, scale * 0.002f)
+            alpha = 125
+        }
+        canvas.drawOval(orbit, orbitPaint)
         val arc = RectF(cx - radius * 1.22f, cy - radius * 1.22f, cx + radius * 1.22f, cy + radius * 1.22f)
-        ring.alpha = 230
-        canvas.drawArc(arc, -90f, 300f * progress, false, ring)
+        ring.alpha = 245
+        ring.strokeWidth = max(3f, scale * 0.004f)
+        canvas.drawArc(arc, -90f + 360f * p, 300f * p, false, ring)
+
+        val angle = Math.toRadians(-90.0 + 360.0 * p)
+        val tracerX = cx + kotlin.math.cos(angle).toFloat() * radius * 1.22f
+        val tracerY = cy + kotlin.math.sin(angle).toFloat() * radius * 1.22f
+        val tracer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            setShadowLayer(radius * 0.18f, 0f, 0f, ACCENT)
+        }
+        canvas.drawCircle(tracerX, tracerY, max(3f, scale * 0.008f), tracer)
+        tracer.clearShadowLayer()
 
         val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(105, 190, 255)
             setShadowLayer(radius * 0.22f, 0f, 0f, ACCENT)
         }
-        canvas.drawCircle(cx, cy, radius * (0.08f + 0.07f * progress), core)
+        canvas.drawCircle(cx, cy, radius * (0.08f + 0.07f * p), core)
         core.clearShadowLayer()
     }
 
@@ -281,6 +332,7 @@ class CreatorTimelineCanvasRenderer(
         val cx = width * 0.69f
         val cy = height * 0.48f
         val orbitRadius = min(width, height) * 0.28f
+        val p = progress.coerceIn(0f, 1f)
         val orbit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(155, 115, 190, 255)
             style = Paint.Style.STROKE
@@ -294,14 +346,38 @@ class CreatorTimelineCanvasRenderer(
             RectF(cx - orbitRadius * 0.78f, cy - orbitRadius * 0.78f, cx + orbitRadius * 0.78f, cy + orbitRadius * 0.78f),
             orbit
         )
-        val angle = progress * 6.2831853f
+
+        // Shaded planetary body with a moving atmospheric limb.
+        val planetRadius = orbitRadius * 0.29f
+        val planet = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                cx - planetRadius * 0.34f, cy - planetRadius * 0.38f, planetRadius * 1.42f,
+                intArrayOf(Color.rgb(255, 220, 166), Color.rgb(196, 111, 62), Color.rgb(64, 42, 68)),
+                floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP
+            )
+            setShadowLayer(planetRadius * 0.22f, 0f, 0f, Color.rgb(205, 111, 66))
+        }
+        canvas.drawCircle(cx, cy, planetRadius, planet)
+        planet.clearShadowLayer()
+        val atmosphere = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(155, 255, 190, 130)
+            style = Paint.Style.STROKE
+            strokeWidth = max(2f, planetRadius * 0.075f)
+        }
+        canvas.drawArc(
+            RectF(cx - planetRadius * 1.12f, cy - planetRadius * 1.12f, cx + planetRadius * 1.12f, cy + planetRadius * 1.12f),
+            -35f + 120f * p, 145f, false, atmosphere
+        )
+
+        val angle = p * 6.2831853f
         val px = cx + kotlin.math.cos(angle) * orbitRadius
         val py = cy + kotlin.math.sin(angle) * orbitRadius * 0.54f
-        val planet = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(77, 161, 239) }
-        canvas.drawCircle(cx, cy, orbitRadius * 0.17f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(234, 171, 99)
-        })
-        canvas.drawCircle(px, py, orbitRadius * 0.055f, planet)
+        val moon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(103, 188, 255)
+            setShadowLayer(orbitRadius * 0.08f, 0f, 0f, Color.rgb(77, 161, 239))
+        }
+        canvas.drawCircle(px, py, orbitRadius * 0.065f, moon)
+        moon.clearShadowLayer()
     }
 
     private fun drawIllustrativeLabel(canvas: Canvas) {
@@ -337,33 +413,59 @@ class CreatorTimelineCanvasRenderer(
     ) {
         val width = canvas.width.toFloat()
         val height = canvas.height.toFloat()
-        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(155, 3, 9, 22)
-        }
-        canvas.drawRoundRect(
-            RectF(width * 0.055f, height * 0.18f, width * 0.945f, height * 0.82f),
-            height * 0.035f,
-            height * 0.035f,
-            panel
-        )
+        val p = progress.coerceIn(0f, 1f)
+        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(165, 3, 9, 22) }
+        val panelRect = RectF(width * 0.055f, height * 0.18f, width * 0.945f, height * 0.82f)
+        canvas.drawRoundRect(panelRect, height * 0.035f, height * 0.035f, panel)
+
+        // Word-by-word reveal with staggered opacity and a moving accent rule.
         val headline = clip.headlineText?.takeIf { it.isNotBlank() } ?: project.title
-        val titlePaint = textPaint(min(width, height) * 0.075f, Color.WHITE, bold = true)
-        titlePaint.alpha = (255f * progress).toInt().coerceIn(0, 255)
-        drawWrappedText(
-            canvas, headline, titlePaint,
-            width * 0.105f, height * 0.39f, width * 0.79f,
-            min(width, height) * 0.095f, 3
-        )
+        val paint = textPaint(min(width, height) * 0.073f, Color.WHITE, bold = true)
+        val maxTextWidth = width * 0.79f
+        val lineHeight = min(width, height) * 0.105f
+        val words = headline.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val lines = mutableListOf<MutableList<String>>()
+        var line = mutableListOf<String>()
+        var lineWidth = 0f
+        words.forEach { word ->
+            val measured = paint.measureText(word)
+            val extra = if (line.isEmpty()) measured else paint.measureText(" $word")
+            if (line.isNotEmpty() && lineWidth + extra > maxTextWidth && lines.size < 2) {
+                lines += line; line = mutableListOf(); lineWidth = 0f
+            }
+            line += word
+            lineWidth += if (line.size == 1) measured else paint.measureText(" $word")
+        }
+        if (line.isNotEmpty()) lines += line
+        val allWords = lines.flatten()
+        val visibleCount = kotlin.math.ceil(allWords.size * p).toInt().coerceIn(0, allWords.size)
+        var wordIndex = 0
+        lines.take(3).forEachIndexed { lineIndex, row ->
+            var x = width * 0.105f
+            val baseline = height * 0.39f + lineIndex * lineHeight
+            row.forEachIndexed { index, word ->
+                val local = (p * allWords.size - wordIndex).coerceIn(0f, 1f)
+                if (wordIndex < visibleCount) {
+                    paint.alpha = (255f * CreatorFrameMath.easeOutCubic(local)).toInt().coerceIn(0, 255)
+                    canvas.drawText(word, x, baseline, paint)
+                }
+                x += paint.measureText(word) + paint.measureText(" ")
+                wordIndex += 1
+            }
+        }
+
+        val ruleY = height * 0.59f
+        val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ACCENT; strokeWidth = max(3f, min(width, height) * 0.006f)
+            strokeCap = Paint.Cap.ROUND; alpha = 225
+        }
+        canvas.drawLine(width * 0.105f, ruleY, width * (0.105f + 0.79f * p), ruleY, rule)
 
         val support = clip.supportingText
         if (!support.isNullOrBlank()) {
-            val bodyPaint = textPaint(min(width, height) * 0.031f, Color.rgb(194, 211, 231), bold = false)
-            bodyPaint.alpha = (230f * CreatorFrameMath.easeOutCubic(progress)).toInt().coerceIn(0, 230)
-            drawWrappedText(
-                canvas, support, bodyPaint,
-                width * 0.11f, height * 0.68f, width * 0.77f,
-                min(width, height) * 0.047f, 4
-            )
+            val body = textPaint(min(width, height) * 0.029f, Color.rgb(194, 211, 231), bold = false)
+            body.alpha = (220f * CreatorFrameMath.easeOutCubic(((p - 0.42f) / 0.58f).coerceIn(0f, 1f))).toInt().coerceIn(0, 220)
+            drawWrappedText(canvas, support, body, width * 0.11f, height * 0.69f, width * 0.77f, min(width, height) * 0.045f, 3)
         }
     }
 
@@ -469,7 +571,7 @@ class CreatorTimelineCanvasRenderer(
     }
 
     companion object {
-        const val VERSION = "0.1.0-canvas"
+        const val VERSION = "0.2.0-orbital-motion"
         private const val MAX_LONG_EDGE = 2_560
         private const val MAX_SHORT_EDGE = 1_440
         private const val MAX_PREVIEW_PIXELS = 3_686_400L

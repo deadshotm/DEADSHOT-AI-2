@@ -275,6 +275,13 @@ object CreatorTimelineValidator {
         // Each narration beat must be covered by both real narration and meaningful
         // moving visuals. A still image alone can never satisfy documentary coverage.
         project.narrationBeats.forEach { beat ->
+            if (beat.claimIds.isEmpty()) {
+                warning(
+                    "NARRATION_BEAT_EVIDENCE_NOT_LINKED",
+                    beat.id,
+                    "No host-verified research claim is linked to this narration beat; final release must wait for evidence mapping."
+                )
+            }
             val beatEnd = safeEnd(beat.startFrame, beat.durationFrames) ?: return@forEach
             val narrationIntervals = project.clips
                 .filter { it.track == CreatorTimelineTrack.NARRATION && beat.id in it.beatIds }
@@ -330,5 +337,34 @@ object CreatorTimelineValidator {
             if (cursor >= requiredEnd) return true
         }
         return cursor >= requiredEnd
+    }
+}
+
+/**
+ * Applies an owner's research mapping to one narration beat and every visual clip
+ * that represents that beat. Only IDs already present in the host-verified set are accepted.
+ */
+object CreatorTimelineClaimMapper {
+    fun mapVerifiedClaims(
+        project: CreatorTimelineProject,
+        beatId: String,
+        claimIds: List<String>,
+        verifiedClaimIds: Set<String>
+    ): CreatorTimelineProject {
+        require(project.narrationBeats.any { it.id == beatId }) { "Narration beat does not exist." }
+        val normalized = claimIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        require(normalized.all { it in verifiedClaimIds }) {
+            "Only host-verified research claim IDs can be mapped to a narration beat."
+        }
+        return project.copy(
+            narrationBeats = project.narrationBeats.map { beat ->
+                if (beat.id == beatId) beat.copy(claimIds = normalized) else beat
+            },
+            clips = project.clips.map { clip ->
+                if (clip.track.isVisual && beatId in clip.beatIds) {
+                    clip.copy(claimIds = normalized)
+                } else clip
+            }
+        )
     }
 }
