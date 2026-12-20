@@ -88,4 +88,65 @@ class CreatorResearchEvidenceLedgerTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun repeatedPendingSaveIsIdempotentAndPreservesOwnerReview() {
+        val root = Files.createTempDirectory("deadshot-evidence").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            val first = ledger.savePending(
+                "claim_idempotent",
+                "Venus has a dense carbon-dioxide atmosphere.",
+                "Venus Fact Sheet",
+                "https://example.org/venus",
+                "The atmosphere is composed primarily of carbon dioxide."
+            )
+            val reviewed = ledger.review(
+                first.claimId,
+                CreatorClaimReviewStatus.VERIFIED,
+                "owner",
+                1_800_000_000_000L
+            )
+            val repeated = ledger.savePending(
+                "claim_idempotent",
+                "Venus has a dense carbon-dioxide atmosphere.",
+                "Venus Fact Sheet",
+                "https://example.org/venus",
+                "The atmosphere is composed primarily of carbon dioxide."
+            )
+            assertEquals(reviewed, repeated)
+            assertEquals(CreatorClaimReviewStatus.VERIFIED, ledger.load("claim_idempotent").status)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptExistingEvidenceIsNeverOverwrittenByRepeatedIntake() {
+        val root = Files.createTempDirectory("deadshot-evidence").toFile()
+        try {
+            val ledger = CreatorResearchEvidenceLedger(root)
+            ledger.savePending(
+                "claim_corrupt",
+                "Original claim",
+                "Source",
+                "https://example.org/source",
+                "A sufficiently long source excerpt for this claim."
+            )
+            val file = File(root, "research-evidence/claim_corrupt.properties")
+            file.writeText("corrupt-record", Charsets.UTF_8)
+            assertTrue(runCatching {
+                ledger.savePending(
+                    "claim_corrupt",
+                    "Replacement claim",
+                    "Other source",
+                    "https://example.org/other",
+                    "A different sufficiently long source excerpt."
+                )
+            }.isFailure)
+            assertEquals("corrupt-record", file.readText(Charsets.UTF_8))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }

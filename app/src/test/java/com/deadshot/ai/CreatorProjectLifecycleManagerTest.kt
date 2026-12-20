@@ -63,12 +63,11 @@ class CreatorProjectLifecycleManagerTest {
         val files = temporary.newFolder("app-files")
         val protector = TestProtector()
         val history = CreatorProjectHistoryStore(File(files, "creator-history"), protector)
-        val timeline = CreatorTimelineProjectStore(File(files, "creator-media"), protector)
         val projectId = "orphan01"
         val assetDirectory = File(files, "creator-projects/$projectId/assets").apply { assertTrue(mkdirs()) }
         File(assetDirectory, "keep.mp4").writeBytes(ByteArray(2_048))
 
-        val lifecycle = CreatorProjectLifecycleManager(files, history, timeline)
+        val lifecycle = CreatorProjectLifecycleManager(files, history)
         assertFalse(lifecycle.permanentlyDelete(projectId))
         assertTrue(File(assetDirectory, "keep.mp4").isFile)
     }

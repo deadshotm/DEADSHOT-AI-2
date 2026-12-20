@@ -53,11 +53,6 @@ class CreatorResearchEvidenceIntake(
             val claimId = "clm_" + sha256(
                 source.url + "\n" + claimText + "\n" + excerpt
             ).take(24)
-            val existing = runCatching { ledger.load(claimId) }.getOrNull()
-            if (existing != null) {
-                saved += existing
-                continue
-            }
             val record = runCatching {
                 ledger.savePending(
                     claimId = claimId,

@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorIndependentMediaQaReceipt
 import com.deadshot.ai.core.media.CreatorVideoFacts
 import com.deadshot.ai.core.media.CreatorVideoMediaProbe
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
