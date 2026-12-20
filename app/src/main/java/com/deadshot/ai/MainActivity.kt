@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     error = Color(0xFFFF667A)
                 )
             ) { DeadshotApp(runtime) {
-                runtime.youtubeOAuthSession.beginAuthorization(this, youtubeAuthorizationLauncher)
+                runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher)
             } }
         }
     }
