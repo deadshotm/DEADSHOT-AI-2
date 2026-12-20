@@ -19,6 +19,9 @@ class CreatorWorkflowPlanFactoryTest {
         assertTrue(plan.steps.first { it.id == "qa" }.dependsOn.containsAll(
             listOf("research", "script", "storyboard", "sound", "edit", "rights", "packaging")
         ))
+        assertTrue(plan.steps.first { it.id == "timeline" }.dependsOn.containsAll(
+            listOf("research", "script", "storyboard", "motion", "voice")
+        ))
     }
 
     @Test
@@ -28,6 +31,9 @@ class CreatorWorkflowPlanFactoryTest {
         assertTrue(shorts.steps.size < 13)
         assertEquals(5, research.steps.size)
         assertTrue(shorts.steps.all { it.actionKind.name == "CREATE_LOCAL_DRAFT" })
+        assertTrue(shorts.steps.first { it.id == "timeline" }.dependsOn.containsAll(
+            listOf("research", "script", "visuals", "motion", "voice")
+        ))
     }
 
 
