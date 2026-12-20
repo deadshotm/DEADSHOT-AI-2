@@ -283,16 +283,23 @@ class OfflineAsrRuntime(context: Context) {
             require(minBuffer > 0) { "Android could not allocate the microphone input buffer." }
             val buffer = ShortArray(FRAME_SAMPLES)
             val audio = ArrayList<Float>(sampleRate * MAX_RECORD_SECONDS)
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuffer * 2, buffer.size * 2)
-            )
-            require(recorder.state == AudioRecord.STATE_INITIALIZED) {
+            val lease = AudioRecordOwnership.acquire("whisper-standalone-transcription")
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuffer * 2, buffer.size * 2)
+                )
+            } catch (error: Throwable) {
+                lease.close()
+                throw error
+            }
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 recorder.release()
-                "Android microphone could not be initialized."
+                lease.close()
+                throw IOException("Android microphone could not be initialized.")
             }
 
             var speechStarted = false
@@ -325,6 +332,7 @@ class OfflineAsrRuntime(context: Context) {
             } finally {
                 runCatching { recorder.stop() }
                 recorder.release()
+                lease.close()
             }
 
             require(speechStarted) { "No speech was detected. Speak a little louder and try again." }
