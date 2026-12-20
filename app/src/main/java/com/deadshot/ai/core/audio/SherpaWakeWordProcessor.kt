@@ -68,7 +68,12 @@ class SherpaWakeWordProcessor(
                 // Reset before invoking app code so a callback failure cannot leave
                 // the native stream latched on the previous detection.
                 spotter.reset(stream)
-                runCatching { onWakeWord(result.keyword) }
+                try {
+                    onWakeWord(result.keyword)
+                } catch (error: Throwable) {
+                    reportProcessingError(error)
+                    return
+                }
                 break
             }
         }
