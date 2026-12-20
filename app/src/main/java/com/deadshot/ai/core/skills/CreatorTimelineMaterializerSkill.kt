@@ -7,6 +7,9 @@ import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.media.CreatorNarrationBeat
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorAssetRights
+import com.deadshot.ai.core.media.CreatorTrustedAssetRecord
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorNarrationRole
 import com.deadshot.ai.core.media.CreatorTimelineCanvas
