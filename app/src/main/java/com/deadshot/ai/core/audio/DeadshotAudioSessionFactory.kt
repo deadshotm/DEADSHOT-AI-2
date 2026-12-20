@@ -411,18 +411,28 @@ class DeadshotAudioSessionFactory(
                 onError = onError,
                 onCommandComplete = onCommandComplete,
             )
-        val wakeProcessor = SherpaWakeWordProcessor(
-            modelConfig = wakeModel.config,
-            keywordsFile = wakeModel.keywordsFile.absolutePath,
-            onWakeWord = { phrase -> coordinator.onWakeWordDetected(phrase) },
-            onProcessingError = { error ->
-                AudioUiStateStore.error(
-                    "Wake Word recognition stopped after a native runtime error: " +
-                        (error.message ?: error.javaClass.simpleName) +
-                        ". Stop and restart Always-Ready listening after checking the audio model installation."
-                )
-            },
-        )
+        val wakeProcessor = try {
+            SherpaWakeWordProcessor(
+                modelConfig = wakeModel.config,
+                keywordsFile = wakeModel.keywordsFile.absolutePath,
+                onWakeWord = { phrase -> coordinator.onWakeWordDetected(phrase) },
+                onProcessingError = { error ->
+                    AudioUiStateStore.error(
+                        "Wake Word recognition stopped after a native runtime error: " +
+                            (error.message ?: error.javaClass.simpleName) +
+                            ". Stop and restart Always-Ready listening after checking the audio model installation."
+                    )
+                },
+            )
+        } catch (error: Exception) {
+            commandTranscriber.close()
+            environmentProcessor?.close()
+            throw IllegalStateException(
+                "The verified Deadshot Wake Word model could not initialize: " +
+                    (error.message ?: error.javaClass.simpleName),
+                error
+            )
+        }
         coordinator = AudioIntelligenceCoordinator(
             wakeWordProcessor = wakeProcessor,
             commandVadProcessor = commandTranscriber,
