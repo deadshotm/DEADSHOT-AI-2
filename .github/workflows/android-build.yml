@@ -65,16 +65,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f "$GITHUB_WORKSPACE/app/build.gradle.kts" ] && [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
-            echo "project_root=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
-            echo "source_mode=repository-root" >> "$GITHUB_OUTPUT"
-            echo "Building the reviewed Android project committed at repository root."
-          else
-            python3 tools/ci/universal_project.py prepare \
-              --repo-root "$GITHUB_WORKSPACE" \
-              --github-output "$GITHUB_OUTPUT"
-            echo "source_mode=legacy-archive-fallback" >> "$GITHUB_OUTPUT"
-          fi
+          # Always reconstruct from the complete legacy base archive plus the
+          # reviewed source overlay. The repository-root Gradle files are a
+          # partial overlay and must never shadow the complete Android project.
+          python3 tools/ci/universal_project.py prepare \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --github-output "$GITHUB_OUTPUT"
+          echo "source_mode=legacy-archive-plus-overlay" >> "$GITHUB_OUTPUT"
 
       - name: Capture reconstructed Android source for migration review
         shell: bash
