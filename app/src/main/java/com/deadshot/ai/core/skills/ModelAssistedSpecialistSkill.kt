@@ -14,6 +14,11 @@ class ModelAssistedSpecialistSkill(
     override val id: String = profile.id
     override val displayName: String = profile.displayName
 
+    // Stateless text-only adapters are safe to schedule concurrently. The shared
+    // local llama.cpp runtime serializes inference internally; Gemini uses a
+    // request-local HTTP connection. The host caps the whole batch at two agents.
+    override val concurrencyMode: SkillConcurrencyMode = SkillConcurrencyMode.PARALLEL_SAFE
+
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
             require(task.skillId == id) { "Task skill ID does not match this specialist adapter." }
