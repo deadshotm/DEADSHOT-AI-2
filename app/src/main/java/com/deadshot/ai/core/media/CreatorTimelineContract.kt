@@ -256,6 +256,15 @@ object CreatorTimelineValidator {
                 ) {
                     blocker("MOTION_DESCRIPTION_MISSING", clip.id, "Moving visuals require an explicit motion direction.")
                 }
+                if (clip.visualTreatment == CreatorVisualTreatment.ANIMATED_CHART ||
+                    clip.visualTreatment == CreatorVisualTreatment.ANIMATED_MAP
+                ) {
+                    warning(
+                        "VISUAL_RENDERER_PLACEHOLDER",
+                        clip.id,
+                        "Chart/map treatments still render a data-required placeholder. They may appear in a review preview but must block final export until a real structured-data renderer is implemented."
+                    )
+                }
             } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank()) {
                 blocker("AUDIO_CLIP_HAS_VISUAL_FIELDS", clip.id, "Audio-only tracks cannot contain visual treatment fields.")
             }
