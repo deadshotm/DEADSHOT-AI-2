@@ -39,11 +39,11 @@ data class InstalledWakeWordModel(
 )
 
 /**
- * Installs optional audio model packs into app-private storage.
+ * Installs bundled-first or owner-requested audio model packs into app-private storage.
  *
- * Downloads are resumable, bounded by pinned byte counts, SHA-256 verified,
- * and promoted atomically only after all required files pass validation.
- * The installer never extracts arbitrary archive paths or links.
+ * Bundled assets and resumable downloads are bounded by pinned byte counts,
+ * SHA-256 verified, and promoted atomically only after all required files pass
+ * validation. The installer never extracts arbitrary archive paths or links.
  */
 class AudioModelPackInstaller(
     context: Context,
