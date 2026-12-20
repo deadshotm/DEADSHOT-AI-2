@@ -74,25 +74,58 @@ def main() -> None:
             archives = sorted(repo.glob("*.zip"))
         if not archives:
             fail("No Android project found and no source ZIP archive exists in the repository.")
+        work = repo / ".ci" / "incoming"
+        if work.exists():
+            shutil.rmtree(work)
+        work.mkdir(parents=True)
+        project = None
+        tried = []
+        for archive in archives:
+            extract_dir = work / archive.stem
+            try:
+                safe_extract(archive, extract_dir)
+                candidate = find_project(extract_dir)
+                tried.append(f"{archive.name}: {'project found' if candidate else 'no Gradle Android project'}")
+                if candidate:
+                    project = candidate
+                    break
+            except (zipfile.BadZipFile, OSError) as exc:
+                tried.append(f"{archive.name}: {exc}")
+        if project is None:
+            fail("Could not locate settings.gradle(.kts) plus app/build.gradle(.kts) in source ZIPs. " + "; ".join(tried))
 """
         new_selection = """    existing = find_project(repo)
     repo_root = repo.resolve()
-    # A project detected at the repository root is not necessarily complete:
-    # source overlays may have copied Gradle files there without the archived base.
-    # Prefer a verified source ZIP whenever the only detected project is repo root.
+    archives = [repo / name for name in PREFERRED if (repo / name).is_file()]
+    if not archives:
+        archives = sorted(repo.glob("*.zip"))
+    # A partial Gradle root must not shadow the full archived project.
     if existing and existing.resolve() != repo_root:
         project = existing
+    elif archives:
+        work = repo / ".ci" / "incoming"
+        if work.exists():
+            shutil.rmtree(work)
+        work.mkdir(parents=True)
+        project = None
+        tried = []
+        for archive in archives:
+            extract_dir = work / archive.stem
+            try:
+                safe_extract(archive, extract_dir)
+                candidate = find_project(extract_dir)
+                tried.append(f"{archive.name}: {'project found' if candidate else 'no Gradle Android project'}")
+                if candidate:
+                    project = candidate
+                    break
+            except (zipfile.BadZipFile, OSError) as exc:
+                tried.append(f"{archive.name}: {exc}")
+        if project is None:
+            fail("Could not locate settings.gradle(.kts) plus app/build.gradle(.kts) in source ZIPs. " + "; ".join(tried))
+    elif existing:
+        project = existing
     else:
-        archives = [repo / name for name in PREFERRED if (repo / name).is_file()]
-        if not archives:
-            archives = sorted(repo.glob("*.zip"))
-        if not archives:
-            if existing:
-                project = existing
-            else:
-                fail("No Android project found and no source ZIP archive exists in the repository.")
-        else:
-            project = None
+        fail("No Android project found and no source ZIP archive exists in the repository.")
 """
         if old_selection not in helper_text:
             fail("Could not safely apply archived-project selection fix: expected source block not found.")
