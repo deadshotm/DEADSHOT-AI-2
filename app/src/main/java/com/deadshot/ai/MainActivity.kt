@@ -396,9 +396,9 @@ private fun CreatorStudioScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF241B10)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1D35)),
             shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF276BFF))
         ) {
             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("MOTION STUDIO · INTEGRATED / DEVICE QA PENDING", color = Color(0xFF76D6FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
@@ -425,7 +425,7 @@ private fun CreatorStudioScreen(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("0 · CHOOSE YOUR CHANNEL", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("0 · CHOOSE YOUR CHANNEL", color = Color(0xFF45D9FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 Text("Which channel is this project for?", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 listOf(
                     "the_cosmic_lens" to "THE COSMIC LENS",
@@ -441,7 +441,7 @@ private fun CreatorStudioScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (selected) Color(0xFFFF8999) else Silver
+                            contentColor = if (selected) Color(0xFFAB5CFF) else Silver
                         ),
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) PrimaryAccent else Line)
                     ) {
@@ -451,7 +451,7 @@ private fun CreatorStudioScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(option.second, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            if (selected) Text("ACTIVE", color = Color(0xFFFF8999), fontSize = 8.sp)
+                            if (selected) Text("ACTIVE", color = Color(0xFFAB5CFF), fontSize = 8.sp)
                         }
                     }
                 }
@@ -529,7 +529,7 @@ private fun CreatorStudioScreen(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("1 · DISCOVER TOPICS", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("1 · DISCOVER TOPICS", color = Color(0xFF45D9FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 Text("What should DEADSHOT explore?", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = ideaBrief,
@@ -593,7 +593,7 @@ private fun CreatorStudioScreen(
                             if (topic == idea.title) PrimaryAccent else Line
                         ),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (topic == idea.title) Color(0xFFFF8999) else Silver
+                            contentColor = if (topic == idea.title) Color(0xFFAB5CFF) else Silver
                         )
                     ) {
                         Column(
@@ -604,7 +604,7 @@ private fun CreatorStudioScreen(
                             Text(idea.hook, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                             Text(idea.angle, color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                             if (topic == idea.title) {
-                                Text("SELECTED", color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                Text("SELECTED", color = Color(0xFFAB5CFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -622,7 +622,7 @@ private fun CreatorStudioScreen(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("2 · CONFIRM YOUR TOPIC", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("2 · CONFIRM YOUR TOPIC", color = Color(0xFF45D9FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                 OutlinedTextField(
                     value = topic,
                     onValueChange = { topic = it.take(300) },
@@ -641,7 +641,7 @@ private fun CreatorStudioScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = if (selected) Color(0xFFFF8999) else Silver
+                                contentColor = if (selected) Color(0xFFAB5CFF) else Silver
                             ),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
@@ -654,7 +654,7 @@ private fun CreatorStudioScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(option, fontSize = 12.sp)
-                                if (selected) Text("SELECTED", color = Color(0xFFFF8999), fontSize = 8.sp, letterSpacing = 0.7.sp)
+                                if (selected) Text("SELECTED", color = Color(0xFFAB5CFF), fontSize = 8.sp, letterSpacing = 0.7.sp)
                             }
                         }
                     }
@@ -771,7 +771,7 @@ private fun SecurityScreen(
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("YOUTUBE CHANNEL AUTHORIZATION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFAB5CFF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("Connect the Google account that owns The Cosmic Lens. DEADSHOT requests YouTube read, upload, account management and Analytics permissions. Uploads, metadata edits, comment replies and moderation still require fresh owner approval for the exact action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryAccent, contentColor = Color.White)) {
                     Text(if (runtime.youtubeOAuthSession.connectedState.value) "REAUTHORIZE / REFRESH YOUTUBE ACCESS" else "CONNECT GOOGLE / YOUTUBE")
@@ -810,7 +810,7 @@ private fun SecurityScreen(
                         accessibilityEnabled -> "INSTALLED · ENABLED · NOT CONNECTED"
                         else -> "INSTALLED · NOT ENABLED"
                     },
-                    color = if (accessibilityInstalled && accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFFF8999),
+                    color = if (accessibilityInstalled && accessibilityEnabled && accessibilityConnected) Color(0xFF75D49B) else Color(0xFFAB5CFF),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1106,10 +1106,10 @@ private fun SecurityStatusCard(title: String, status: String, description: Strin
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                Text(status, color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text(status, color = Color(0xFFAB5CFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-            Text("OPEN SETTINGS  →", color = Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("OPEN SETTINGS  →", color = Color(0xFFAB5CFF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
