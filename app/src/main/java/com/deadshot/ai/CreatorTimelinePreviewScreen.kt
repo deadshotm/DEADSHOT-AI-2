@@ -41,6 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorAudioRole
+import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorSoundtrackAssignment
+import com.deadshot.ai.core.media.CreatorSoundtrackRole
+import com.deadshot.ai.core.media.CreatorSoundtrackTrackStore
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -118,6 +123,9 @@ fun CreatorTimelinePreviewScreen(
     val previewArtifactStore = remember(context) {
         CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), protector)
     }
+    val soundtrackStore = remember(context) {
+        CreatorSoundtrackTrackStore(File(context.filesDir, "creator-projects"), protector)
+    }
     val previewPipeline = remember { CreatorMp4PreviewPipeline() }
     val assetLibrary = remember(projectId) { CreatorTrustedAssetLibrary(File(context.filesDir, "creator-projects/$projectId/assets")) }
     val evidenceLedger = remember(projectId) { CreatorResearchEvidenceLedger(File(context.filesDir, "creator-projects/$projectId")) }
@@ -134,6 +142,13 @@ fun CreatorTimelinePreviewScreen(
     var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
     var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
+    var soundtrackAssignments by remember(projectId) { mutableStateOf<List<CreatorSoundtrackAssignment>>(emptyList()) }
+    var soundtrackRole by remember(projectId) { mutableStateOf(CreatorSoundtrackRole.MUSIC) }
+    var soundtrackGainText by remember(projectId) { mutableStateOf("0.28") }
+    var soundtrackStartSecondsText by remember(projectId) { mutableStateOf("0") }
+    var soundtrackFadeInSecondsText by remember(projectId) { mutableStateOf("2") }
+    var soundtrackFadeOutSecondsText by remember(projectId) { mutableStateOf("2") }
+    var soundtrackDescriptionText by remember(projectId) { mutableStateOf("") }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var assetDescriptionText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
@@ -177,6 +192,15 @@ fun CreatorTimelinePreviewScreen(
         approval = loaded.approval
         trust = loaded.trust
         evidenceRecords = loaded.evidence
+        val loadedSoundtrack = withContext(Dispatchers.IO) {
+            runCatching { soundtrackStore.load(projectId) }
+        }
+        if (loadedSoundtrack.isSuccess) {
+            soundtrackAssignments = loadedSoundtrack.getOrNull().orEmpty()
+        } else {
+            errorMessage = loadedSoundtrack.exceptionOrNull()?.message
+                ?: "Could not load the saved soundtrack mix."
+        }
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
@@ -194,10 +218,103 @@ fun CreatorTimelinePreviewScreen(
     val validator = remember(projectValue) {
         projectValue?.let { com.deadshot.ai.core.media.CreatorTimelineValidator.validate(it, trust) }
     }
+    val soundtrackRightsReady = soundtrackAssignments.all { assignment ->
+        assetRecords.firstOrNull { it.id == assignment.assetId }?.let { asset ->
+            asset.mimeType == "audio/wav" &&
+                asset.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE &&
+                !asset.licenseEvidence.isNullOrBlank()
+        } == true
+    }
     val canPreview = projectValue != null && narrationTracks.isNotEmpty() &&
         validator?.mayRenderPreview == true && !busy
     val canFinalRender = projectValue != null && narrationTracks.isNotEmpty() &&
-        approval?.ownerConfirmed == true && validator?.mayRenderFinal == true && !busy
+        approval?.ownerConfirmed == true && validator?.mayRenderFinal == true &&
+        soundtrackRightsReady && !busy
+
+    fun resolveSoundtrackAudioTracks(requireCommercialClearance: Boolean): List<CreatorAudioMixTrack> =
+        soundtrackAssignments.map { assignment ->
+            val record = assetLibrary.record(assignment.assetId)
+            require(record.mimeType == "audio/wav") {
+                "Soundtrack asset ${assignment.assetId} is not a WAV file."
+            }
+            require(record.rights != CreatorAssetRights.REJECTED) {
+                "Soundtrack asset ${assignment.assetId} was rejected during rights review."
+            }
+            if (requireCommercialClearance) {
+                require(record.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE &&
+                    !record.licenseEvidence.isNullOrBlank()) {
+                    "Commercial-use license evidence is required for soundtrack asset ${assignment.assetId}."
+                }
+            }
+            val file = assetLibrary.resolve(assignment.assetId)
+            val wav = CreatorPcmWavReader.inspect(file)
+            require(wav.frameCount > 0L) { "Soundtrack WAV ${assignment.assetId} contains no audio." }
+            CreatorAudioMixTrack(
+                file = file,
+                role = assignment.role.toAudioRole(),
+                startFrame = Math.multiplyExact(assignment.startMillis, 48L),
+                gain = assignment.gain,
+                fadeInFrames = Math.multiplyExact(assignment.fadeInMillis, 48L),
+                fadeOutFrames = Math.multiplyExact(assignment.fadeOutMillis, 48L)
+            )
+        }
+
+    fun saveSoundtrackAssignments(updated: List<CreatorSoundtrackAssignment>) {
+        if (busy) return
+        renderJob = scope.launch {
+            busy = true
+            errorMessage = ""
+            try {
+                withContext(Dispatchers.IO) {
+                    // Revoke both the owner receipt and preview metadata before changing the mix.
+                    // A previous preview/final export must never be mistaken for the new soundtrack.
+                    approvalStore.revoke(projectId)
+                    previewArtifactStore.invalidatePreview(projectId)
+                    soundtrackStore.save(projectId, updated)
+                }
+                soundtrackAssignments = updated
+                approval = null
+                artifact = null
+                finalFile = null
+                reviewed = false
+                stage = "Soundtrack mix updated. Render and review a fresh preview before final export."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not save the soundtrack mix."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun addSoundtrackAsset(assetId: String) {
+        try {
+            require(soundtrackAssignments.none { it.assetId == assetId }) {
+                "This audio asset is already assigned to the soundtrack."
+            }
+            fun secondsToMillis(raw: String, label: String): Long {
+                val seconds = raw.trim().toDoubleOrNull()
+                    ?: throw IllegalArgumentException("$label must be a number of seconds.")
+                require(seconds.isFinite() && seconds >= 0.0 && seconds <= 86_400.0) {
+                    "$label must be between 0 and 86,400 seconds."
+                }
+                return (seconds * 1_000.0).toLong()
+            }
+            val gain = soundtrackGainText.trim().toFloatOrNull()
+                ?: throw IllegalArgumentException("Track gain must be a number between 0 and 4.")
+            require(gain.isFinite() && gain in 0f..4f) { "Track gain must be between 0 and 4." }
+            val assignment = CreatorSoundtrackAssignment(
+                assetId = assetId,
+                role = soundtrackRole,
+                startMillis = secondsToMillis(soundtrackStartSecondsText, "Track start offset"),
+                gain = gain,
+                fadeInMillis = secondsToMillis(soundtrackFadeInSecondsText, "Fade-in"),
+                fadeOutMillis = secondsToMillis(soundtrackFadeOutSecondsText, "Fade-out")
+            )
+            saveSoundtrackAssignments(soundtrackAssignments + assignment)
+        } catch (failure: Exception) {
+            errorMessage = failure.message ?: "Could not add the soundtrack asset."
+        }
+    }
 
     fun runPreview() {
         val selected = project ?: return
@@ -225,7 +342,9 @@ fun CreatorTimelinePreviewScreen(
                     previewPipeline.renderPreview(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = narrationTracks + withContext(Dispatchers.IO) {
+                            resolveSoundtrackAudioTracks(requireCommercialClearance = false)
+                        },
                         destination = destination,
                         assetFrameProvider = frameProvider,
                         onProgress = { label, completed, total ->
@@ -287,6 +406,47 @@ fun CreatorTimelinePreviewScreen(
                 } catch (failure: Exception) {
                     errorMessage = failure.message ?: "Asset import failed."
                 } finally { busy = false }
+            }
+        }
+    }
+
+    val soundtrackAssetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            renderJob = scope.launch {
+                busy = true
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+                        require(mime in setOf("audio/wav", "audio/x-wav", "audio/vnd.wave")) {
+                            "Choose an uncompressed WAV soundtrack file. Found: ${mime ?: "unknown media type"}."
+                        }
+                        val temporary = File.createTempFile("deadshot-soundtrack-", ".wav", context.cacheDir)
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Selected soundtrack could not be opened.")
+                            input.use { source ->
+                                FileOutputStream(temporary).use { target ->
+                                    source.copyTo(target)
+                                    target.fd.sync()
+                                }
+                            }
+                            assetLibrary.importAsset(
+                                source = temporary,
+                                id = "audio-${System.currentTimeMillis()}",
+                                sourceReference = "Soundtrack: ${soundtrackDescriptionText.trim()} | selected source URI: $uri"
+                            )
+                        } finally {
+                            temporary.delete()
+                        }
+                    }
+                    assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
+                    soundtrackDescriptionText = ""
+                    stage = "Imported ${imported.id}. Add it to Music, Ambience or Sound Effects, then record license evidence before final export."
+                } catch (failure: Exception) {
+                    errorMessage = failure.message ?: "Soundtrack import failed."
+                } finally {
+                    busy = false
+                }
             }
         }
     }
@@ -418,7 +578,9 @@ fun CreatorTimelinePreviewScreen(
                     verifiedExportCoordinator.exportAndInspect(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = narrationTracks + withContext(Dispatchers.IO) {
+                            resolveSoundtrackAudioTracks(requireCommercialClearance = true)
+                        },
                         approval = receipt,
                         destination = destination,
                         assetFrameProvider = frameProvider,
@@ -529,6 +691,104 @@ fun CreatorTimelinePreviewScreen(
                 }
             }
             StatusPanel(
+                title = "SOUNDTRACK MIX · ${soundtrackAssignments.size} TRACKS",
+                body = if (soundtrackAssignments.isEmpty()) {
+                    "No music, ambience or sound effects assigned. Add licensed WAV files to create a layered documentary soundtrack."
+                } else {
+                    soundtrackAssignments.joinToString("\\n") { item ->
+                        val asset = assetRecords.firstOrNull { it.id == item.assetId }
+                        "${item.role} · ${item.assetId} · gain ${item.gain} · ${item.startMillis} ms · ${asset?.rights ?: "ASSET MISSING"}"
+                    }
+                },
+                warning = !soundtrackRightsReady
+            )
+            OutlinedTextField(
+                value = soundtrackDescriptionText,
+                onValueChange = { soundtrackDescriptionText = it },
+                label = { Text("Describe this music / ambience / sound effect and its source") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            OutlinedButton(
+                onClick = { soundtrackAssetPicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/vnd.wave")) },
+                enabled = !busy && soundtrackDescriptionText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("IMPORT WAV SOUNDTRACK ASSET") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CreatorSoundtrackRole.values().forEach { role ->
+                    OutlinedButton(
+                        onClick = { soundtrackRole = role },
+                        enabled = !busy
+                    ) {
+                        Text(if (soundtrackRole == role) "✓ ${role.name}" else role.name)
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = soundtrackGainText,
+                onValueChange = { soundtrackGainText = it },
+                label = { Text("Track gain (0–4; music default 0.28)") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = soundtrackStartSecondsText,
+                    onValueChange = { soundtrackStartSecondsText = it },
+                    label = { Text("Start (seconds)") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy
+                )
+                OutlinedTextField(
+                    value = soundtrackFadeInSecondsText,
+                    onValueChange = { soundtrackFadeInSecondsText = it },
+                    label = { Text("Fade in (seconds)") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy
+                )
+                OutlinedTextField(
+                    value = soundtrackFadeOutSecondsText,
+                    onValueChange = { soundtrackFadeOutSecondsText = it },
+                    label = { Text("Fade out (seconds)") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy
+                )
+            }
+            assetRecords.filter { it.mimeType == "audio/wav" }.forEach { audioAsset ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${audioAsset.id} · ${audioAsset.rights}",
+                        color = PreviewText,
+                        fontSize = 9.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val assigned = soundtrackAssignments.any { it.assetId == audioAsset.id }
+                    if (assigned) {
+                        OutlinedButton(
+                            onClick = { saveSoundtrackAssignments(soundtrackAssignments.filterNot { it.assetId == audioAsset.id }) },
+                            enabled = !busy
+                        ) { Text("REMOVE") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { addSoundtrackAsset(audioAsset.id) },
+                            enabled = !busy
+                        ) { Text("ADD ${soundtrackRole.name}") }
+                    }
+                }
+            }
+            if (soundtrackAssignments.isNotEmpty() && !soundtrackRightsReady) {
+                StatusPanel(
+                    title = "FINAL EXPORT NEEDS SOUNDTRACK RIGHTS",
+                    body = "Every assigned WAV track must have explicit commercial-use license evidence. The preview may include unreviewed audio for owner review, but final export remains locked.",
+                    warning = true
+                )
+            }
+
+            StatusPanel(
                 title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
                 body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
                 warning = evidenceRecords.any { it.status != CreatorClaimReviewStatus.VERIFIED }
@@ -596,7 +856,7 @@ fun CreatorTimelinePreviewScreen(
                 body = if (narrationTracks.isEmpty()) {
                     "No complete SHA-256 verified offline Android TTS WAV manifest was found for this project."
                 } else {
-                    "$narrationVoice · ${narrationTracks.size} verified WAV chunks · music/ambience/SFX tracks have not been attached yet."
+                    "$narrationVoice · ${narrationTracks.size} verified WAV chunks · ${soundtrackAssignments.size} assigned music/ambience/SFX tracks."
                 },
                 warning = narrationTracks.isEmpty()
             )
