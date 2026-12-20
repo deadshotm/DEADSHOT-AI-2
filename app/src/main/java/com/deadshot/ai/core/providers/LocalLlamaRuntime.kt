@@ -602,7 +602,6 @@ class LocalLlamaRuntime private constructor(context: Context) {
     /** Copies one bounded JPEG to cache for libmtmd and always removes it afterwards. */
     suspend fun analyzeImageBytes(bytes: ByteArray, prompt: String, maxTokens: Int = 256): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
-            ensureVisionProjectorLoadedLocked()
             require(bytes.isNotEmpty() && bytes.size <= MAX_SCREEN_IMAGE_BYTES) {
                 "Screen image is empty or exceeds the 2 MiB local-vision limit."
             }
@@ -610,12 +609,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 "Image prompt must contain 1 to 6,000 characters."
             }
             val temporary = File.createTempFile("deadshot-qwen-vision-", ".jpg", appContext.cacheDir)
+            var projectorLoaded = false
             try {
                 FileOutputStream(temporary).use { output ->
                     output.write(bytes)
                     output.flush()
                     output.fd.sync()
                 }
+                ensureVisionProjectorLoadedLocked()
+                projectorLoaded = true
                 val result = QwenVisionNative.instance.processImagePrompt(
                     temporary.absolutePath, prompt, maxTokens.coerceIn(32, 256)
                 )
@@ -625,6 +627,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 result.trim()
             } finally {
                 temporary.delete()
+                if (projectorLoaded) {
+                    QwenVisionNative.instance.releaseProjector()
+                    initializedProjectorPath = null
+                }
             }
         } }
 
