@@ -242,11 +242,14 @@ class DeadshotAudioCaptureService : Service() {
     @Synchronized private fun stopCapture() {
         AudioCaptureController.markActive(false)
         running.set(false)
-        captureThread?.interrupt()
+        val activeCaptureThread = captureThread
+        activeCaptureThread?.interrupt()
         captureThread = null
         recorder?.let { runCatching { it.stop() } }
         recorder = null
-        if (captureThread == null) releaseRecorderLease()
+        // The capture thread releases the lease only after AudioRecord is stopped
+        // and released. If no thread was ever started, release it here.
+        if (activeCaptureThread == null) releaseRecorderLease()
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
