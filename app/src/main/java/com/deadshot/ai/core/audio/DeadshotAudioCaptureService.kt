@@ -37,6 +37,7 @@ class DeadshotAudioCaptureService : Service() {
     private val sessionAttachStarted = AtomicBoolean(false)
     val isActive: Boolean get() = running.get()
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var recorderLease: AudioRecordOwnership.Lease? = null
     @Volatile private var captureThread: Thread? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
 
@@ -68,6 +69,7 @@ class DeadshotAudioCaptureService : Service() {
         running.set(false)
         AudioCaptureController.markActive(false)
         releaseCpuWakeLock()
+        releaseRecorderLease()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         AudioUiStateStore.error(message)
         stopSelf()
@@ -110,6 +112,13 @@ class DeadshotAudioCaptureService : Service() {
         }
     }
 
+    private fun releaseRecorderLease(expected: AudioRecordOwnership.Lease? = null) {
+        val active = recorderLease ?: return
+        if (expected != null && active !== expected) return
+        recorderLease = null
+        runCatching { active.close() }
+    }
+
     @Synchronized private fun releaseCpuWakeLock() {
         val active = cpuWakeLock
         cpuWakeLock = null
@@ -148,6 +157,13 @@ class DeadshotAudioCaptureService : Service() {
             return
         }
         if (!running.compareAndSet(false, true)) return
+        val lease = try {
+            AudioRecordOwnership.acquire("always-ready-foreground-service")
+        } catch (error: IllegalStateException) {
+            failService(error.message ?: "Another DEADSHOT session already owns the microphone.")
+            return
+        }
+        recorderLease = lease
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -212,6 +228,7 @@ class DeadshotAudioCaptureService : Service() {
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
                 if (recorder === audioRecord) recorder = null
+                releaseRecorderLease(lease)
                 releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (endedUnexpectedly && !captureErrorReported) {
@@ -229,6 +246,7 @@ class DeadshotAudioCaptureService : Service() {
         captureThread = null
         recorder?.let { runCatching { it.stop() } }
         recorder = null
+        if (captureThread == null) releaseRecorderLease()
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
