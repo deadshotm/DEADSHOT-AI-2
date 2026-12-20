@@ -1155,7 +1155,7 @@ private fun BackendSkillStatusCard(runtime: DeadshotRuntime) {
         val registered = runtime.skillRegistry.find(profile.id) != null
         val readiness = when (profile.readiness) {
             com.deadshot.ai.core.skills.SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
-                if (registered) "ENGINE CONNECTED · DEVICE QA PENDING" else "ENGINE PROFILE · NOT REGISTERED"
+                if (registered) "ADAPTER REGISTERED · DEVICE QA PENDING" else "ENGINE PROFILE · NOT REGISTERED"
             com.deadshot.ai.core.skills.SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
                 if (registered) "PARTIAL ENGINE · INTEGRATION IN PROGRESS" else "INTEGRATION IN PROGRESS · NOT REGISTERED"
             com.deadshot.ai.core.skills.SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
