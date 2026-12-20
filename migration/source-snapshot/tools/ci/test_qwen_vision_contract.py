@@ -83,7 +83,7 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn('"lib/arm64-v8a/libai-chat.so"', verifier)
 
     def test_current_root_app_bootstraps_bundled_master_brain_automatically(self):
-        repo_root = ROOT.parents[1]
+        repo_root = ROOT if (ROOT / "app").is_dir() else ROOT.parents[1]
         runtime = (repo_root / "app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt").read_text(encoding="utf-8")
         app_runtime = (repo_root / "app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt").read_text(encoding="utf-8")
         main = (repo_root / "app/src/main/java/com/deadshot/ai/MainActivity.kt").read_text(encoding="utf-8")
