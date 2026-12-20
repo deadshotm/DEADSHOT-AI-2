@@ -469,7 +469,7 @@ fun CreatorTimelinePreviewScreen(
             )
             StatusPanel(
                 title = "TRUSTED VISUAL ASSETS · ${assetRecords.size}",
-                body = if (assetRecords.isEmpty()) "No images or video have been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB" },
+                body = if (assetRecords.isEmpty()) "No described video footage has been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
                 warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
             )
             OutlinedTextField(
