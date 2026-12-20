@@ -187,7 +187,11 @@ object CreatorTimelineValidator {
                 blocker("NARRATION_BEAT_RANGE_INVALID", beat.id, "Narration beat must fit inside the project frame range.")
             }
             (beat.claimIds - trust.verifiedClaimIds).forEach { claimId ->
-                blocker("NARRATION_CLAIM_UNVERIFIED", beat.id, "Claim '$claimId' has no host-verified evidence.")
+                warning(
+                    "NARRATION_CLAIM_UNVERIFIED",
+                    beat.id,
+                    "Claim '$claimId' has no host-verified evidence; it may appear in an owner-review preview but must block final export."
+                )
             }
         }
 
@@ -230,10 +234,18 @@ object CreatorTimelineValidator {
                 blocker("CLIP_ASSET_UNKNOWN", clip.id, "Clip references undeclared asset '$it'.")
             }
             (clip.assetIds - trust.commerciallyClearedAssetIds).forEach {
-                blocker("CLIP_ASSET_RIGHTS_NOT_CLEARED", clip.id, "Asset '$it' has not been cleared for the intended commercial use.")
+                warning(
+                    "CLIP_ASSET_RIGHTS_NOT_CLEARED",
+                    clip.id,
+                    "Asset '$it' has not been cleared for the intended commercial use; it may appear in an owner-review preview but must block final export."
+                )
             }
             (clip.claimIds - trust.verifiedClaimIds).forEach {
-                blocker("CLIP_CLAIM_UNVERIFIED", clip.id, "Clip presents claim '$it' without host-verified evidence.")
+                warning(
+                    "CLIP_CLAIM_UNVERIFIED",
+                    clip.id,
+                    "Clip presents claim '$it' without host-verified evidence; it may appear in an owner-review preview but must block final export."
+                )
             }
             if (clip.track.isVisual) {
                 if (clip.visualTreatment == null) {

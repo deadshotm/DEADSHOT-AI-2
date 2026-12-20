@@ -168,26 +168,30 @@ class CreatorTimelineContractTest {
     }
 
     @Test
-    fun unapprovedAssetRightsBlockPreview() {
+    fun unapprovedAssetRightsAllowReviewPreviewButBlockFinalExport() {
         val project = validProject()
         val report = CreatorTimelineValidator.validate(
             project,
             trust.copy(commerciallyClearedAssetIds = emptySet())
         )
 
-        assertTrue(report.blockers.any { it.code == "CLIP_ASSET_RIGHTS_NOT_CLEARED" })
+        assertTrue(report.mayRenderPreview)
+        assertTrue(report.warnings.any { it.code == "CLIP_ASSET_RIGHTS_NOT_CLEARED" })
+        assertFalse(report.mayRenderFinal)
     }
 
     @Test
-    fun unverifiedFactsBlockPreviewAndMustBeLinkedToVisuals() {
+    fun unverifiedFactsAllowReviewPreviewButBlockFinalExport() {
         val project = validProject()
         val report = CreatorTimelineValidator.validate(
             project,
             trust.copy(verifiedClaimIds = emptySet())
         )
 
-        assertTrue(report.blockers.any { it.code == "NARRATION_CLAIM_UNVERIFIED" })
-        assertTrue(report.blockers.any { it.code == "CLIP_CLAIM_UNVERIFIED" })
+        assertTrue(report.mayRenderPreview)
+        assertTrue(report.warnings.any { it.code == "NARRATION_CLAIM_UNVERIFIED" })
+        assertTrue(report.warnings.any { it.code == "CLIP_CLAIM_UNVERIFIED" })
+        assertFalse(report.mayRenderFinal)
     }
 
     @Test
