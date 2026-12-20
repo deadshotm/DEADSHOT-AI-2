@@ -11,6 +11,8 @@ import hashlib
 import json
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
 
@@ -51,7 +53,7 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_pinned(url: str, target: Path, size: int, sha256: str) -> None:
+def _download_pinned_once(url: str, target: Path, size: int, sha256: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
     digest = hashlib.sha256()
@@ -77,6 +79,52 @@ def download_pinned(url: str, target: Path, size: int, sha256: str) -> None:
     if total != size or digest.hexdigest().lower() != sha256.lower():
         target.unlink(missing_ok=True)
         raise RuntimeError(f"Integrity verification failed for {target.name}: size={total}, sha256={digest.hexdigest()}")
+
+
+# Retry only transient upstream/network failures. Missing files, invalid lengths and
+# integrity mismatches are deterministic failures and must never be retried or accepted.
+RETRYABLE_HTTP_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+MAX_DOWNLOAD_ATTEMPTS = 5
+BASE_RETRY_DELAY_SECONDS = 5
+MAX_RETRY_DELAY_SECONDS = 60
+
+
+def _retry_delay(attempt: int, retry_after: str | None = None) -> int:
+    if retry_after:
+        try:
+            return min(MAX_RETRY_DELAY_SECONDS, max(1, int(retry_after.strip())))
+        except (TypeError, ValueError):
+            pass
+    return min(MAX_RETRY_DELAY_SECONDS, BASE_RETRY_DELAY_SECONDS * (2 ** attempt))
+
+
+def download_pinned(url: str, target: Path, size: int, sha256: str) -> None:
+    for attempt in range(MAX_DOWNLOAD_ATTEMPTS):
+        try:
+            _download_pinned_once(url, target, size, sha256)
+            return
+        except urllib.error.HTTPError as error:
+            target.unlink(missing_ok=True)
+            if error.code not in RETRYABLE_HTTP_STATUS or attempt == MAX_DOWNLOAD_ATTEMPTS - 1:
+                raise
+            retry_after = error.headers.get("Retry-After") if error.headers else None
+            delay = _retry_delay(attempt, retry_after)
+            print(
+                f"Transient HTTP {error.code} while fetching {target.name}; "
+                f"retry {attempt + 1}/{MAX_DOWNLOAD_ATTEMPTS - 1} in {delay}s."
+            )
+            time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            target.unlink(missing_ok=True)
+            if attempt == MAX_DOWNLOAD_ATTEMPTS - 1:
+                raise
+            delay = _retry_delay(attempt)
+            print(
+                f"Transient network error while fetching {target.name}: {error}; "
+                f"retry {attempt + 1}/{MAX_DOWNLOAD_ATTEMPTS - 1} in {delay}s."
+            )
+            time.sleep(delay)
+
 
 
 def extract_kws(archive_path: Path, destination: Path) -> list[dict]:

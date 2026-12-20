@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import generate_deadshot_keywords as generator
+import bundle_offline_voice_assets as voice_bundle
 
 from generate_deadshot_keywords import build_keyword_line, validate_keyword_file
 
@@ -71,6 +72,56 @@ class DeadshotKeywordGenerationTests(unittest.TestCase):
         self.assertFalse(
             validate_keyword_file("▁DE AD SH OT @DEADSHOT\n", self.vocabulary)
         )
+
+
+class PinnedVoiceAssetDownloadRetryTests(unittest.TestCase):
+    def setUp(self):
+        self.destination = Path("deadshot-voice-asset-test.bin")
+
+    def test_retries_rate_limit_and_transient_network_error(self):
+        rate_limited = voice_bundle.urllib.error.HTTPError(
+            "https://example.invalid/model", 429, "Too Many Requests",
+            {"Retry-After": "11"}, None,
+        )
+        network_error = voice_bundle.urllib.error.URLError("temporary connection reset")
+        with patch.object(
+            voice_bundle, "_download_pinned_once",
+            side_effect=[rate_limited, network_error, None],
+        ) as download, patch.object(voice_bundle.time, "sleep") as sleep:
+            voice_bundle.download_pinned("https://example.invalid/model", self.destination, 10, "a" * 64)
+        self.assertEqual(3, download.call_count)
+        self.assertEqual([11, 10], [call.args[0] for call in sleep.call_args_list])
+
+    def test_uses_bounded_exponential_backoff_without_retry_after(self):
+        unavailable = voice_bundle.urllib.error.HTTPError(
+            "https://example.invalid/model", 503, "Service Unavailable", {}, None,
+        )
+        with patch.object(
+            voice_bundle, "_download_pinned_once", side_effect=[unavailable, None],
+        ), patch.object(voice_bundle.time, "sleep") as sleep:
+            voice_bundle.download_pinned("https://example.invalid/model", self.destination, 10, "a" * 64)
+        self.assertEqual([5], [call.args[0] for call in sleep.call_args_list])
+
+    def test_does_not_retry_missing_asset_or_integrity_failure(self):
+        missing = voice_bundle.urllib.error.HTTPError(
+            "https://example.invalid/model", 404, "Not Found", {}, None,
+        )
+        with patch.object(
+            voice_bundle, "_download_pinned_once", side_effect=missing,
+        ) as download, patch.object(voice_bundle.time, "sleep") as sleep:
+            with self.assertRaises(voice_bundle.urllib.error.HTTPError):
+                voice_bundle.download_pinned("https://example.invalid/model", self.destination, 10, "a" * 64)
+        download.assert_called_once()
+        sleep.assert_not_called()
+
+        with patch.object(
+            voice_bundle, "_download_pinned_once",
+            side_effect=RuntimeError("Integrity verification failed"),
+        ) as download, patch.object(voice_bundle.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "Integrity verification failed"):
+                voice_bundle.download_pinned("https://example.invalid/model", self.destination, 10, "a" * 64)
+        download.assert_called_once()
+        sleep.assert_not_called()
 
 
 if __name__ == "__main__":

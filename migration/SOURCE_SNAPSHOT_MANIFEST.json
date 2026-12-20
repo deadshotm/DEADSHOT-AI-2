@@ -967,8 +967,8 @@
     },
     {
       "path": "tools/ci/bundle_offline_voice_assets.py",
-      "sha": "a2ba9f0f2af9ab45d9a4cd1eb999c9fd0a6be4a4",
-      "size": 8535,
+      "sha": "20d98b957863607627d5e13f6e19a14406a958f5",
+      "size": 10491,
       "storage": "direct"
     },
     {
@@ -1021,8 +1021,8 @@
     },
     {
       "path": "tools/ci/test_generate_deadshot_keywords.py",
-      "sha": "936fa615ab060c8898fe1a08e8001971312e3fb4",
-      "size": 3032,
+      "sha": "bdb1be57b9e2465e34edac97586e6ce72d5f0001",
+      "size": 5738,
       "storage": "direct"
     },
     {
