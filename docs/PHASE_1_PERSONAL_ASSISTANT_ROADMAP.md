@@ -77,8 +77,19 @@ Stabilize the single-APK personal assistant before expanding the Content Creatio
 CI can validate compilation, unit tests, lint and APK packaging. It cannot prove microphone/wake-word behavior, installed Bengali/English voice availability, accessibility actions, MediaProjection consent, OEM background survival, thermal throttling, or 6 GB RAM stability. These remain mandatory manual tests on the Infinix HOT 11S before Phase 2 is authorized.
 
 
-## Follow-up implementation notes after Run #86 audit
+## Run #88 failure analysis and consolidated repair work
 
-- Provider exhaustion diagnostics now use a testable provider-ID formatter.
-- CI now runs Android lint with unit tests and debug APK assembly.
-- **Still open:** native Tiny-Swara Android inference; a separate Mithi Tiny Android adapter; workflow approval/resume UI; broader readiness diagnostics; and physical-device acceptance. Compilation alone does not mark these complete.
+- **Run #88:** GitHub Actions run `50617095144` failed in the combined `testDebugUnitTest lintDebug assembleDebug` Gradle step. The job log reports 3 Android Lint errors, 58 warnings and 4 hints. The first reported blocker is `MissingPermission` at `DeadshotAudioCaptureService.kt` where `AudioRecord` was constructed. The service checked microphone permission in `onStartCommand`, but Lint requires a point-of-use check in the method that creates and operates the recorder.
+- **Source repair:** `startCapture()` now checks `RECORD_AUDIO` immediately before recorder initialization, the capture thread checks again before recording and before each blocking read, and permission revocation is handled as a capture failure with cleanup. The Android permission is never bypassed.
+- **Workflow approval/resume:** the chat flow now supports the explicit owner command `APPROVE SAVED CREATOR WORKFLOW <project-id> STEP <step-id>`. It only accepts a saved project currently paused for approval, verifies that the named step exists and that its action kind requires approval, and passes approval for that exact step only. Successful prior steps remain checkpointed and are not rerun. A unit test covers pause → explicit approval → resume → downstream continuation.
+- **Narration status diagnostics:** the Security screen now distinguishes bundled TTS assets from executable voices. Tiny-Swara and Mithi are explicitly shown as bundled but not active; current narration still uses an installed Android offline TTS voice. This prevents an asset-packaging success from being misrepresented as native inference integration.
+- **CI policy:** these changes are being staged on a non-triggering repair branch. No new Actions run has been started.
+
+## Follow-up implementation notes after Run #88 audit
+
+- Provider exhaustion diagnostics use a testable provider-ID formatter.
+- CI is configured to run unit tests, Android lint and debug APK assembly together.
+- **Still open and not to be marked complete:** Tiny-Swara native Android runtime (Bengali eSpeak-NG/IPA frontend, vocabulary mapping, ONNX Runtime integration and source-filter waveform synthesis); Mithi Tiny native Android preprocessing/inference adapter (the upstream safetensors/Python pipeline and browser-demo ONNX graphs are not a drop-in Android TTS runtime); device-level voice selection and audio-quality checks; broader first-run diagnostics; and physical-device acceptance.
+- The workflow approval/resume path is now command-driven and per-step. A dedicated visual approval button/panel is still not implemented.
+- CI success cannot replace manual acceptance on the Infinix HOT 11S: offline Qwen inference, Bengali/English speech, wake-word false-positive/false-negative behavior, microphone permission revocation, Accessibility actions, MediaProjection, process death, OEM background limits, low-memory recovery, thermal behavior and long-session stability.
+- Phase 2 remains blocked until Phase 1 candidate review and explicit owner approval.
