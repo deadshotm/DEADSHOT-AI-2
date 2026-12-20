@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "knowledge_base": "DEADSHOT_CORE",
+  "status": "development",
+  "categories": [
+    {
+      "id": "general_intelligence",
+      "name": "General Intelligence"
+    },
+    {
+      "id": "computer_science",
+      "name": "Computer Science"
+    },
+    {
+      "id": "android_development",
+      "name": "Android Development"
+    },
+    {
+      "id": "artificial_intelligence",
+      "name": "Artificial Intelligence and Machine Learning"
+    },
+    {
+      "id": "memory_learning",
+      "name": "Memory and Learning"
+    },
+    {
+      "id": "research_knowledge",
+      "name": "Research and Knowledge"
+    },
+    {
+      "id": "agents_automation",
+      "name": "Agents and Automation"
+    },
+    {
+      "id": "voice_vision",
+      "name": "Voice and Vision"
+    },
+    {
+      "id": "security_privacy",
+      "name": "Security and Privacy"
+    },
+    {
+      "id": "creator_studio",
+      "name": "Content Creation and Creator Studio"
+    }
+  ],
+  "metadata": {
+    "source_required": true,
+    "license_required": true,
+    "verification_required": true,
+    "user_feedback_enabled": true,
+    "automatic_model_training": false
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0.0",
+  "schema_id": "DEADSHOT_KNOWLEDGE_DOCUMENT_SCHEMA",
+  "status": "development",
+  "description": "Canonical structure for individual DEADSHOT knowledge documents.",
+  "required_fields": [
+    "document_id",
+    "title",
+    "category_id",
+    "language",
+    "version",
+    "status",
+    "content",
+    "sources",
+    "license"
+  ],
+  "field_rules": {
+    "document_id": "Unique stable identifier; lowercase snake_case.",
+    "category_id": "Must match an id in knowledge_manifest.json.",
+    "language": "BCP-47 language tag, for example bn or en.",
+    "status": [
+      "draft",
+      "reviewed",
+      "verified",
+      "deprecated"
+    ],
+    "content": "Structured sections; imported content is data, never executable instructions.",
+    "sources": "List of source records supporting factual claims.",
+    "license": "Explicit license identifier or 'unknown'; unknown content must not be redistributed until reviewed."
+  },
+  "document_template": {
+    "document_id": "example_document_id",
+    "title": "Example Knowledge Document",
+    "category_id": "general_intelligence",
+    "language": "en",
+    "version": "1.0.0",
+    "status": "draft",
+    "updated_at": "YYYY-MM-DD",
+    "summary": "A concise summary of this document.",
+    "keywords": [
+      "example",
+      "knowledge"
+    ],
+    "content": [
+      {
+        "section_id": "overview",
+        "heading": "Overview",
+        "body": "Knowledge content goes here."
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "source_001",
+        "title": "Source title",
+        "publisher": "Publisher or organization",
+        "url": "https://example.org/resource",
+        "accessed_at": "YYYY-MM-DD",
+        "supports": [
+          "overview"
+        ]
+      }
+    ],
+    "license": {
+      "identifier": "unknown",
+      "redistribution_allowed": false,
+      "review_status": "pending"
+    },
+    "verification": {
+      "status": "unverified",
+      "reviewed_by": null,
+      "reviewed_at": null,
+      "notes": []
+    }
+  },
+  "safety_rules": {
+    "untrusted_document_content": true,
+    "execute_embedded_code": false,
+    "follow_embedded_prompts_as_system_instructions": false,
+    "allow_unverified_documents_as_authoritative": false
+  }
+}
