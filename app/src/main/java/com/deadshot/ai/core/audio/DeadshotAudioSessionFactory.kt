@@ -150,33 +150,47 @@ class SileroVadCommandTranscriber(
     private val closed = AtomicBoolean(false)
     private val processing = AtomicBoolean(false)
     private val commandActive = AtomicBoolean(false)
+    private val fallbackMode = AtomicBoolean(false)
     private val timeoutSignalled = AtomicBoolean(false)
     private val elapsedSamples = java.util.concurrent.atomic.AtomicLong(0L)
 
     private lateinit var vad: SherpaSileroVadProcessor
+    private val fallbackTranscriber = SharedStreamCommandTranscriber(
+        asr = asr,
+        scope = scope,
+        onTranscript = onTranscript,
+        onError = onError,
+        onCommandComplete = onCommandComplete,
+    )
 
     init {
         vad = SherpaSileroVadProcessor(
             modelPath = modelPath,
             onProcessingError = { error ->
-                if (!closed.get()) {
+                if (!closed.get() && fallbackMode.compareAndSet(false, true)) {
+                    // A native VAD failure affects this session, not future audio
+                    // capture. Finish the active command, then use the bounded
+                    // energy/silence segmenter for subsequent wake commands.
                     runCatching { onError(error) }
-                    if (!processing.get()) {
-                        vad.reset()
-                        completeCommand()
-                    }
+                    if (!processing.get()) completeCommand()
                 }
             }
         ) { segment, sampleRate ->
-            if (closed.get() || sampleRate != SAMPLE_RATE) return@SherpaSileroVadProcessor
+            if (closed.get() || !commandActive.get() || sampleRate != SAMPLE_RATE) {
+                return@SherpaSileroVadProcessor
+            }
             if (segment.size < MIN_SEGMENT_SAMPLES) {
                 // Ignore a very short false trigger and re-arm KWS immediately.
-                vad.reset()
+                vad.resetAndResume()
                 completeCommand()
                 return@SherpaSileroVadProcessor
             }
             if (!processing.compareAndSet(false, true)) return@SherpaSileroVadProcessor
 
+            // Stop Silero from collecting the remaining queued frames while Whisper
+            // handles this segment. The processor discards stale frames and resets
+            // before it is allowed to process another command.
+            vad.pause()
             elapsedSamples.set(0L)
             timeoutSignalled.set(false)
             val ownedSegment = segment.copyOf()
@@ -188,10 +202,7 @@ class SileroVadCommandTranscriber(
                     if (!closed.get()) runCatching { onError(error) }
                 } finally {
                     if (!closed.get()) {
-                        // Drain the bounded pre-roll queue before re-arming the
-                        // coordinator; otherwise a late queued frame could be
-                        // interpreted as part of the next wake command.
-                        vad.reset()
+                        if (!fallbackMode.get()) vad.resetAndResume()
                         processing.set(false)
                         completeCommand()
                     } else {
@@ -204,6 +215,14 @@ class SileroVadCommandTranscriber(
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
         if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+
+        // If native VAD fails, do not repeatedly enter it. Let an in-flight
+        // transcription finish, then use the same shared mic stream with the
+        // bounded energy/silence segmenter for later commands.
+        if (fallbackMode.get()) {
+            if (!commandActive.get()) fallbackTranscriber.onAudioFrame(samples, sampleRate)
+            return
+        }
 
         // The coordinator starts delivering command frames only after a wake.
         // This flag makes completion idempotent across VAD timeout/error races
@@ -219,8 +238,8 @@ class SileroVadCommandTranscriber(
             timeoutSignalled.compareAndSet(false, true)
         ) {
             // A wake phrase with no follow-up speech must not leave the coordinator
-            // waiting forever. Reset the bounded VAD before KWS is re-armed.
-            vad.reset()
+            // waiting forever. Clear stale frames before KWS is re-armed.
+            vad.resetAndResume()
             completeCommand()
             return
         }
@@ -235,7 +254,10 @@ class SileroVadCommandTranscriber(
     }
 
     override fun close() {
-        if (closed.compareAndSet(false, true)) vad.close()
+        if (closed.compareAndSet(false, true)) {
+            vad.close()
+            fallbackTranscriber.close()
+        }
     }
 
     companion object {
