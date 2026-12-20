@@ -219,16 +219,14 @@ object ProfessionalSkillCatalog {
             "professional_video_editor", "Professional Video Editor",
             "Render a sentence-level animated timeline to an owner-review H.264/AAC MP4 preview, then produce a separately approved final MP4 with independent media QA. External footage/asset matching and cinematic stock sourcing remain limited.",
             listOf("timeline_engine", "android_media_codec_encoder", "mp4_muxer", "independent_media_probe", "preview_approval_gate"),
-            listOf("editable timeline", "preview render", "2K master", "render QC report"),
+            listOf("editable frame timeline", "owner-review MP4 preview", "approved 2K final MP4", "independent codec/dimension/audio QA receipt"),
             listOf(
-                g("timeline_complete", "Every planned scene and transition resolves to a valid timeline item."),
-                g("narration_sync", "Cuts and graphics match narration and planned timecodes."),
-                g("visual_coverage", "No unexplained dead air, unrelated shots or long static-image stretches."),
-                g("continuity", "Framing, colour, motion and pacing are reviewed."),
-                g("audio_sync", "Narration, music and SFX are synchronised and clean."),
-                g("preview_approval", "Owner preview is approved before final rendering."),
-                g("export_profile", "Output does not exceed 2560x1440 and matches export settings."),
-                g("render_integrity", "Duration, frame rate, dimensions, black frames and decode errors are probed.")
+                g("timeline_complete", "Every narration beat maps to a supported timeline clip."),
+                g("narration_sync", "Narration WAV chunks are aligned to frame-based beat timings."),
+                g("visual_coverage", "Every narration beat has a supported moving visual treatment; static-image slideshow coverage is not accepted."),
+                g("preview_approval", "The exact preview and timeline hashes are approved by the owner before final export."),
+                g("export_profile", "Output remains within the 2K ceiling and matches the export receipt."),
+                g("media_integrity", "The committed MP4 is reopened and independently checked for H.264/AAC tracks, dimensions, duration, frame rate and audio metrics.")
             )
         ),
         ProfessionalSkillProfile(
