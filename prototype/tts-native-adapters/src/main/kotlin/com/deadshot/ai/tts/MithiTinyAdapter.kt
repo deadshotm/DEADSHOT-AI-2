@@ -1,5 +1,7 @@
 package com.deadshot.ai.tts
 
+import java.io.File
+
 /**
  * Mithi Tiny adapter boundary.
  *
@@ -14,6 +16,18 @@ class MithiTinyAdapter(
 ) : OfflineTtsAdapter {
     override val modelId: String = "mithi-tiny"
 
+    private val requiredFiles = setOf(
+        "config.json",
+        "chars.json",
+        "decoder.safetensors",
+        "voices.safetensors",
+        "word_encoder.safetensors",
+        "writer.safetensors",
+        "onnx/decoder.onnx.gzasset",
+        "onnx/reader.onnx.gzasset",
+        "onnx/word_encoder.onnx.gzasset"
+    )
+
     private val supportedLanguages = setOf(
         "bn", "en", "hi", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te"
     )
@@ -23,6 +37,12 @@ class MithiTinyAdapter(
         if (assetDirectory.isBlank()) return unavailable(
             TtsAdapterState.ASSETS_INCOMPLETE,
             "Private Mithi model directory is not configured."
+        )
+        val root = File(assetDirectory)
+        val missing = requiredFiles.filterNot { File(root, it).isFile }
+        if (missing.isNotEmpty()) return unavailable(
+            TtsAdapterState.ASSETS_INCOMPLETE,
+            "Mithi Tiny assets are incomplete: ${missing.joinToString()}."
         )
         if (backend == null) return unavailable(
             TtsAdapterState.NATIVE_RUNTIME_MISSING,
