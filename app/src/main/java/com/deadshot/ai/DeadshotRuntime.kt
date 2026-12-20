@@ -30,6 +30,7 @@ import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
 import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorSoundtrackTrackStore
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
@@ -115,7 +116,11 @@ class DeadshotRuntime(context: Context) {
         skillRegistry.register(
             CreatorSoundDesignerSkill(
                 profile = soundProfile,
-                projectsRootDirectory = File(context.filesDir, "creator-projects")
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                soundtrackTrackStore = CreatorSoundtrackTrackStore(
+                    File(context.filesDir, "creator-projects"),
+                    AndroidKeystoreCreatorProjectDataProtector()
+                )
             )
         )
         val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }

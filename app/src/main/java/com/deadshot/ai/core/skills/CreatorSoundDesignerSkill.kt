@@ -5,6 +5,10 @@ import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
+import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorSoundtrackTrackStore
+import com.deadshot.ai.core.media.CreatorAssetRights
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.security.MessageDigest
@@ -19,7 +23,8 @@ import java.security.MessageDigest
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
     private val projectsRootDirectory: File,
-    private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer()
+    private val mixer: CreatorPcmAudioMixer = CreatorPcmAudioMixer(),
+    private val soundtrackTrackStore: CreatorSoundtrackTrackStore? = null
 ) : DeadshotSkill {
     override val id: String = profile.id
     override val displayName: String = profile.displayName
@@ -45,9 +50,32 @@ class CreatorSoundDesignerSkill(
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw IllegalStateException("Could not create the private sound-design output directory.")
         }
-        val output = File(outputDirectory, "narration-mix.wav")
+        // Use the same encrypted assignment store and hash-verified assets as Creator Studio.
+        val assignments = soundtrackTrackStore?.load(projectId).orEmpty()
+        val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
+        val soundtrackTracks = assignments.map { assignment ->
+            val record = assetLibrary.record(assignment.assetId)
+            require(record.mimeType == "audio/wav") { "Soundtrack asset ${assignment.assetId} is not a WAV file." }
+            require(record.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE && !record.licenseEvidence.isNullOrBlank()) {
+                "Soundtrack asset ${assignment.assetId} needs owner-reviewed commercial-use license evidence."
+            }
+            val file = assetLibrary.resolve(assignment.assetId)
+            val wav = CreatorPcmWavReader.inspect(file)
+            require(wav.frameCount > 0L) { "Soundtrack asset ${assignment.assetId} contains no audio frames." }
+            com.deadshot.ai.core.media.CreatorAudioMixTrack(
+                file = file,
+                role = assignment.role.toAudioRole(),
+                startFrame = Math.multiplyExact(assignment.startMillis, 48L),
+                gain = assignment.gain,
+                fadeInFrames = Math.multiplyExact(assignment.fadeInMillis, 48L),
+                fadeOutFrames = Math.multiplyExact(assignment.fadeOutMillis, 48L)
+            )
+        }
+        val allTracks = manifest.chunks + soundtrackTracks
+        val hasSoundtrack = soundtrackTracks.isNotEmpty()
+        val output = File(outputDirectory, if (hasSoundtrack) "soundtrack-mix.wav" else "narration-mix.wav")
         val result = mixer.mixToWav(
-            tracks = manifest.chunks,
+            tracks = allTracks,
             destination = output,
             outputSampleRate = OUTPUT_SAMPLE_RATE,
             outputChannels = OUTPUT_CHANNELS
@@ -55,7 +83,7 @@ class CreatorSoundDesignerSkill(
         require(result.output.isFile && result.output.length() >= 44L + result.dataBytes) {
             "PCM mixer did not produce a complete WAV file."
         }
-        val masteredOutput = File(outputDirectory, "narration-master.wav")
+        val masteredOutput = File(outputDirectory, if (hasSoundtrack) "soundtrack-master.wav" else "narration-master.wav")
         val mastering = CreatorPcmPeakMaster().normalizeToWav(
             source = result.output,
             destination = masteredOutput,
@@ -82,7 +110,16 @@ class CreatorSoundDesignerSkill(
                 appendLine("SHA-256: $digest")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
                 appendLine("Voice: ${manifest.voiceName}")
-                appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
+                if (soundtrackTracks.isEmpty()) {
+                    appendLine("Music / ambience / SFX: not attached; no licensed stems were supplied to this run.")
+                } else {
+                    appendLine(
+                        "Music / ambience / SFX: MUSIC=${soundtrackTracks.count { it.role == com.deadshot.ai.core.media.CreatorAudioRole.MUSIC }}, " +
+                            "AMBIENCE=${soundtrackTracks.count { it.role == com.deadshot.ai.core.media.CreatorAudioRole.AMBIENCE }}, " +
+                            "SOUND_EFFECT=${soundtrackTracks.count { it.role == com.deadshot.ai.core.media.CreatorAudioRole.SOUND_EFFECT }}; " +
+                            "all files hash-verified and rights-cleared."
+                    )
+                }
                 appendLine("Rights status: not self-certified; any external stem requires trusted provenance and licence review.")
                 append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
             }
