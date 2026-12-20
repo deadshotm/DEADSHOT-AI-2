@@ -47,6 +47,20 @@ class CreatorResearchEvidenceLedger(private val projectDirectory: File) {
             claimId, normalizedClaim, normalizedTitle, normalizedUrl, normalizedExcerpt,
             normalizedDate, null, null, CreatorClaimReviewStatus.PENDING
         )
+        val existingFile = File(root, "$claimId.properties")
+        if (existingFile.exists()) {
+            // Deterministic claim IDs make intake idempotent. Never overwrite an existing
+            // reviewed record or silently replace a corrupt record with fresh model output.
+            val existing = load(claimId)
+            require(
+                existing.claimText == normalizedClaim &&
+                    existing.sourceTitle == normalizedTitle &&
+                    existing.sourceUrl == normalizedUrl &&
+                    existing.supportingExcerpt == normalizedExcerpt &&
+                    existing.publishedDate == normalizedDate
+            ) { "Claim ID already refers to different evidence; refusing to overwrite it." }
+            return existing
+        }
         write(record)
         return record
     }
