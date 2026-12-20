@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
-import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.media.CreatorSoundtrackAssignment
 import com.deadshot.ai.core.media.CreatorSoundtrackRole
@@ -78,6 +77,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private val PreviewBackground = Color(0xFF07090D)
 private val PreviewPanel = Color(0xFF141A24)
@@ -462,7 +462,7 @@ fun CreatorTimelinePreviewScreen(
                             }
                             assetLibrary.importAsset(
                                 source = temporary,
-                                id = "audio-${System.currentTimeMillis()}",
+                                id = "audio-${UUID.randomUUID().toString().replace("-", "")}",
                                 sourceReference = "Soundtrack: ${soundtrackDescriptionText.trim()} | selected source URI: $uri"
                             )
                         } finally {
@@ -759,7 +759,14 @@ fun CreatorTimelinePreviewScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CreatorSoundtrackRole.values().forEach { role ->
                     OutlinedButton(
-                        onClick = { soundtrackRole = role },
+                        onClick = {
+                            soundtrackRole = role
+                            soundtrackGainText = when (role) {
+                                CreatorSoundtrackRole.MUSIC -> "0.8"
+                                CreatorSoundtrackRole.AMBIENCE -> "0.2"
+                                CreatorSoundtrackRole.SOUND_EFFECT -> "0.7"
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                         enabled = !busy
                     ) {
