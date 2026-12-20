@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.app.PendingIntent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -68,6 +69,9 @@ class DeadshotAudioCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Notification and in-app stop both revoke the persisted owner opt-in.
+            getSharedPreferences("deadshot_voice_preferences", Context.MODE_PRIVATE)
+                .edit().putBoolean("always_ready_voice_enabled", false).apply()
             stopCapture()
             AudioUiStateStore.idle("Microphone listening stopped by owner.")
             stopSelf()
@@ -111,10 +115,22 @@ class DeadshotAudioCaptureService : Service() {
                 NotificationChannel(CHANNEL_ID, "DEADSHOT listening", NotificationManager.IMPORTANCE_LOW)
             )
         }
+        val stopIntent = Intent(this, DeadshotAudioCaptureService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            NOTIFICATION_ID,
+            stopIntent,
+            stopFlags
+        )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("DEADSHOT Audio is active")
-            .setContentText("Local DEADSHOT wake listening remains active while the screen is off. Tap Stop in the app to disable it.")
+            .setContentText("Local wake listening is active. Use Stop listening to revoke microphone access.")
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPendingIntent)
             .setOngoing(true)
             .build()
 
