@@ -206,7 +206,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                                 restoreState = true
                             }
                         },
-                        modifier = Modifier.weight(1f).height(61.dp),
+                        modifier = Modifier.weight(1f).height(64.dp),
                         color = if (selected) Color(0xFF2A1019) else Color(0xFF050C1A),
                         contentColor = if (selected) Color(0xFFFF7A8A) else Color(0xFFCBD7EB),
                         shape = RoundedCornerShape(13.dp),
@@ -222,7 +222,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(glyph, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text(label, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
