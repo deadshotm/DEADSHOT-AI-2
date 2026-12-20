@@ -187,10 +187,15 @@ class SileroVadCommandTranscriber(
                 } catch (error: Throwable) {
                     if (!closed.get()) runCatching { onError(error) }
                 } finally {
-                    processing.set(false)
                     if (!closed.get()) {
+                        // Drain the bounded pre-roll queue before re-arming the
+                        // coordinator; otherwise a late queued frame could be
+                        // interpreted as part of the next wake command.
                         vad.reset()
+                        processing.set(false)
                         completeCommand()
+                    } else {
+                        processing.set(false)
                     }
                 }
             }
