@@ -203,24 +203,22 @@ object ProfessionalSkillCatalog {
             )
         ),
         ProfessionalSkillProfile(
-            "sound_designer", "Professional Sound Designer",
-            "Build a cinematic, balanced and technically clean soundscape around narration.",
-            listOf("pcm_wav_mixer", "ffmpeg_audio_graph", "audio_loudness_meter", "noise_reduction", "licensed_audio_library"),
-            listOf("dialogue stem", "music and ambience stems", "SFX stem", "final mix"),
+            "sound_designer", "Narration Audio Mixer (Sound Design Foundation)",
+            "Build and verify a narration-only PCM mix from real WAV chunks, with timeline offsets, fades, peak mastering and measured RMS/clipping. Licensed music, ambience, SFX sourcing, LUFS mastering and noise repair are not yet implemented.",
+            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer"),
+            listOf("narration master WAV", "measured peak/RMS/clipping report"),
             listOf(
-                g("dialogue_clarity", "Narration remains intelligible over all other audio."),
-                g("mix_balance", "Dialogue, music and effects use controlled balance and ducking."),
-                g("true_peak", "Clipping and true-peak overs are measured and corrected."),
-                g("loudness", "Integrated loudness meets the selected export profile."),
-                g("noise_edits", "Noise, clicks, abrupt edits and unnatural tails are checked."),
-                g("sound_story", "Music and effects support narrative beats."),
-                g("asset_rights", "Every music and SFX asset has recorded usage rights.")
+                g("narration_integrity", "Every narration chunk is present, ordered and hash-verified."),
+                g("mix_balance", "Narration tracks use validated offsets and fades."),
+                g("peak_safety", "Peak and clipped-sample measurements are within configured limits."),
+                g("measurement_integrity", "Audio metrics are calculated from PCM samples, not inferred from filenames."),
+                g("missing_assets", "Missing music, ambience or SFX are reported, never invented.")
             )
         ),
         ProfessionalSkillProfile(
             "professional_video_editor", "Professional Video Editor",
-            "Assemble a cinematic, timecoded, continuous and technically valid documentary.",
-            listOf("timeline_engine", "ffmpeg_renderer", "media_probe", "scene_asset_resolver", "preview_player"),
+            "Render a sentence-level animated timeline to an owner-review H.264/AAC MP4 preview, then produce a separately approved final MP4 with independent media QA. External footage/asset matching and cinematic stock sourcing remain limited.",
+            listOf("timeline_engine", "android_media_codec_encoder", "mp4_muxer", "independent_media_probe", "preview_approval_gate"),
             listOf("editable timeline", "preview render", "2K master", "render QC report"),
             listOf(
                 g("timeline_complete", "Every planned scene and transition resolves to a valid timeline item."),
