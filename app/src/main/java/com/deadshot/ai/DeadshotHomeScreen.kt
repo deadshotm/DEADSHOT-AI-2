@@ -38,11 +38,11 @@ import kotlinx.coroutines.delay
 
 private val HomeInk = Color(0xFF020817)
 private val HomeText = Color(0xFFF0F7FF)
-private val HomeMuted = Color(0xFFB5CBE8)
-private val HomeCyan = Color(0xFF45D9FF)
-private val HomeBlue = Color(0xFF276BFF)
-private val HomeViolet = Color(0xFFAB5CFF)
-private val HomePanel = Color(0xB9091830)
+private val HomeMuted = Color(0xFFB5BBC6)
+private val HomeCyan = Color(0xFFD6DCE5)
+private val HomeBlue = Color(0xFFD63B52)
+private val HomeViolet = Color(0xFFEF7183)
+private val HomePanel = Color(0xD9101219)
 
 /** Lightweight press feedback shared by the Home controls and tappable Orb. */
 @Composable
@@ -243,7 +243,7 @@ fun DeadshotHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Surface(
-                    modifier = Modifier.size(43.dp).deadshotPressFeedback(onSettings),
+                    modifier = Modifier.size(48.dp).deadshotPressFeedback(onSettings),
                     color = HomePanel,
                     shape = RoundedCornerShape(15.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, HomeCyan.copy(alpha = 0.78f))
