@@ -1,6 +1,5 @@
 package com.deadshot.ai.core.workflow
 
-import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import java.io.File
 import java.io.IOException
 
@@ -11,8 +10,7 @@ import java.io.IOException
  */
 class CreatorProjectLifecycleManager(
     private val filesDirectory: File,
-    private val historyStore: CreatorProjectHistoryStore,
-    private val timelineStore: CreatorTimelineProjectStore
+    private val historyStore: CreatorProjectHistoryStore
 ) {
     fun permanentlyDelete(projectId: String): Boolean {
         require(PROJECT_ID.matches(projectId)) { "Creator project ID is invalid." }
@@ -20,7 +18,7 @@ class CreatorProjectLifecycleManager(
 
         // Remove all media and evidence first. Keep the recoverable text-history record
         // until every app-private artifact directory has been removed successfully.
-        timelineStore.delete(projectId)
+        deleteChild(File(filesDirectory, "creator-media/creator-timelines"), projectId)
         deleteChild(File(filesDirectory, "creator-projects"), projectId)
         deleteChild(File(filesDirectory, "creator-projects/preview-approvals"), projectId)
 
@@ -31,7 +29,11 @@ class CreatorProjectLifecycleManager(
     }
 
     private fun deleteChild(parent: File, childName: String) {
+        val canonicalRoot = filesDirectory.canonicalFile
         val canonicalParent = parent.canonicalFile
+        require(canonicalParent.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Project storage parent resolves outside the app-private files directory."
+        }
         if (!canonicalParent.exists()) return
         require(canonicalParent.isDirectory) { "Project storage parent is not a directory." }
         val child = File(canonicalParent, childName).canonicalFile
