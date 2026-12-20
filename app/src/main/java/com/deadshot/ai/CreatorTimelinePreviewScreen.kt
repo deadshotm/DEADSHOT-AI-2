@@ -687,23 +687,23 @@ fun CreatorTimelinePreviewScreen(
             )
             StatusPanel(
                 title = "TRUSTED VISUAL ASSETS · ${visualAssetRecords.size}",
-                body = if (visualAssetRecords.isEmpty()) "No described video footage has been imported into this project's private asset library." else visualAssetRecords.joinToString("\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
+                body = if (visualAssetRecords.isEmpty()) "No described footage or still-image assets have been imported into this project's private asset library." else visualAssetRecords.joinToString("\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
                 warning = visualAssetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
             )
             OutlinedTextField(
                 value = assetDescriptionText,
                 onValueChange = { assetDescriptionText = it },
-                label = { Text("What does this video show? Add source/provenance details") },
+                label = { Text("Describe this image or video and add source/provenance details") },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy,
                 supportingText = { Text("This description helps the scene planner match the right footage. Do not enter passwords or private data.") }
             )
             OutlinedButton(
-                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm")) },
+                onClick = { assetPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) },
                 enabled = !busy && assetDescriptionText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("IMPORT DESCRIBED VIDEO ASSET")
+                Text("IMPORT DESCRIBED VISUAL ASSET")
             }
             if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
                 OutlinedTextField(
