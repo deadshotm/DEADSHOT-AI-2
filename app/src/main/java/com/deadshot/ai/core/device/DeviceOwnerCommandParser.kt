@@ -6,7 +6,12 @@ enum class DeviceOwnerCommand {
     RECENTS,
     NOTIFICATIONS,
     QUICK_SETTINGS,
-    INSPECT_SCREEN
+    INSPECT_SCREEN,
+    OPEN_SETTINGS,
+    OPEN_CAMERA,
+    OPEN_PHONE,
+    OPEN_GALLERY,
+    OPEN_FILES
 }
 
 /**
@@ -39,6 +44,22 @@ object DeviceOwnerCommandParser {
             "deadshot inspect screen", "deadshot read current screen", "phone: inspect screen",
             "ডেডশট স্ক্রিন দেখো", "ডেডশট স্ক্রিনে কী আছে বলো", "ডেডশট বর্তমান স্ক্রিন পড়ো"
         )
+,
+        DeviceOwnerCommand.OPEN_SETTINGS to setOf(
+            "deadshot open settings", "phone: settings", "ডেডশট সেটিংস খোলো", "ডেডশট সেটিংস খুলে দাও"
+        ),
+        DeviceOwnerCommand.OPEN_CAMERA to setOf(
+            "deadshot open camera", "phone: camera", "ডেডশট ক্যামেরা খোলো", "ডেডশট ক্যামেরা খুলে দাও"
+        ),
+        DeviceOwnerCommand.OPEN_PHONE to setOf(
+            "deadshot open phone", "deadshot open dialer", "phone: dialer", "ডেডশট ফোন খোলো", "ডেডশট ডায়ালার খোলো"
+        ),
+        DeviceOwnerCommand.OPEN_GALLERY to setOf(
+            "deadshot open gallery", "phone: gallery", "ডেডশট গ্যালারি খোলো"
+        ),
+        DeviceOwnerCommand.OPEN_FILES to setOf(
+            "deadshot open files", "deadshot open file picker", "phone: files", "ডেডশট ফাইলস খোলো", "ডেডশট ফাইল ম্যানেজার খোলো"
+        )
     )
 
     // Called only after the dedicated wake-word detector has fired.
@@ -49,6 +70,12 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.NOTIFICATIONS to setOf("notifications", "open notifications", "show notifications", "নোটিফিকেশন খোলো", "নোটিফিকেশন দেখাও"),
         DeviceOwnerCommand.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "কুইক সেটিংস খোলো"),
         DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো")
+,
+        DeviceOwnerCommand.OPEN_SETTINGS to setOf("open settings", "settings", "সেটিংস খোলো", "সেটিংস খুলে দাও"),
+        DeviceOwnerCommand.OPEN_CAMERA to setOf("open camera", "camera", "ক্যামেরা খোলো", "ক্যামেরা খুলে দাও"),
+        DeviceOwnerCommand.OPEN_PHONE to setOf("open phone", "open dialer", "dialer", "ফোন খোলো", "ডায়ালার খোলো"),
+        DeviceOwnerCommand.OPEN_GALLERY to setOf("open gallery", "gallery", "গ্যালারি খোলো"),
+        DeviceOwnerCommand.OPEN_FILES to setOf("open files", "open file picker", "files", "ফাইলস খোলো", "ফাইল ম্যানেজার খোলো")
     )
 
     fun parse(ownerMessage: String): DeviceOwnerCommand? {

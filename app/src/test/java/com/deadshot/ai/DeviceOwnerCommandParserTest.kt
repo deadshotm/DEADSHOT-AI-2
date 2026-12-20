@@ -43,6 +43,20 @@ class DeviceOwnerCommandParserTest {
     }
 
     @Test
+    fun parsesSafeSystemAppLaunchCommandsInEnglishAndBangla() {
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parseAfterWake("open settings"))
+        assertEquals(DeviceOwnerCommand.OPEN_CAMERA, DeviceOwnerCommandParser.parseAfterWake("camera"))
+        assertEquals(DeviceOwnerCommand.OPEN_PHONE, DeviceOwnerCommandParser.parseAfterWake("open dialer"))
+        assertEquals(DeviceOwnerCommand.OPEN_GALLERY, DeviceOwnerCommandParser.parseAfterWake("gallery"))
+        assertEquals(DeviceOwnerCommand.OPEN_FILES, DeviceOwnerCommandParser.parseAfterWake("open files"))
+        assertEquals(DeviceOwnerCommand.OPEN_SETTINGS, DeviceOwnerCommandParser.parse("ডেডশট সেটিংস খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_CAMERA, DeviceOwnerCommandParser.parse("ডেডশট ক্যামেরা খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_PHONE, DeviceOwnerCommandParser.parse("ডেডশট ফোন খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_GALLERY, DeviceOwnerCommandParser.parse("ডেডশট গ্যালারি খোলো"))
+        assertEquals(DeviceOwnerCommand.OPEN_FILES, DeviceOwnerCommandParser.parse("ডেডশট ফাইল ম্যানেজার খোলো"))
+    }
+
+    @Test
     fun postWakeParserStillRejectsUnlistedOrDestructiveCommands() {
         assertNull(DeviceOwnerCommandParser.parseAfterWake("delete all files"))
         assertNull(DeviceOwnerCommandParser.parseAfterWake("send a message"))

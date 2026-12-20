@@ -1,6 +1,10 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.provider.MediaStore
+import android.provider.Settings
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
@@ -310,33 +314,60 @@ class DeadshotAudioSessionFactory(
             // Execute exact allowlisted no-root actions; never execute model-generated plans.
             val deviceCommand = DeviceOwnerCommandParser.parseAfterWake(transcription.text)
             val responseText = if (deviceCommand != null) {
-                if (!DeadshotAccessibilityService.isConnected(context)) {
-                    "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
-                } else if (deviceCommand == DeviceOwnerCommand.INSPECT_SCREEN) {
-                    val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
-                    if (visibleText == null) {
-                        "I could not access the current screen. Check that Phone Control is connected and the screen is not protected."
-                    } else {
-                        brain.generate(
-                            ModelRequest(
-                                prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
-                                sensitivity = DataSensitivity.CONFIDENTIAL,
-                            )
-                        ).getOrThrow().text
+                when (deviceCommand) {
+                    DeviceOwnerCommand.INSPECT_SCREEN -> {
+                        if (!DeadshotAccessibilityService.isConnected(context)) {
+                            "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
+                        } else {
+                            val visibleText = DeadshotAccessibilityService.inspectVisibleScreenText(context)
+                            if (visibleText == null) {
+                                "I could not access the current screen. Check that Phone Control is connected and the screen is not protected."
+                            } else {
+                                brain.generate(
+                                    ModelRequest(
+                                        prompt = "The owner explicitly asked DEADSHOT to inspect the current foreground screen. Explain only the accessible screen text below. Do not infer hidden content or perform actions.\n\n$visibleText",
+                                        sensitivity = DataSensitivity.CONFIDENTIAL,
+                                    )
+                                ).getOrThrow().text
+                            }
+                        }
                     }
-                } else {
-                    val action = when (deviceCommand) {
-                        DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
-                        DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
-                        DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
-                        DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
-                        DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
-                        DeviceOwnerCommand.INSPECT_SCREEN -> error("Screen inspection is handled separately.")
+                    DeviceOwnerCommand.OPEN_SETTINGS,
+                    DeviceOwnerCommand.OPEN_CAMERA,
+                    DeviceOwnerCommand.OPEN_PHONE,
+                    DeviceOwnerCommand.OPEN_GALLERY,
+                    DeviceOwnerCommand.OPEN_FILES -> {
+                        if (DeviceSafeAppLauncher.launch(context, deviceCommand)) {
+                            when (deviceCommand) {
+                                DeviceOwnerCommand.OPEN_SETTINGS -> "Opening Android Settings."
+                                DeviceOwnerCommand.OPEN_CAMERA -> "Opening the camera. DEADSHOT will not capture a photo unless you do so."
+                                DeviceOwnerCommand.OPEN_PHONE -> "Opening the dialer. No number has been entered and no call will be placed."
+                                DeviceOwnerCommand.OPEN_GALLERY -> "Opening the image picker."
+                                DeviceOwnerCommand.OPEN_FILES -> "Opening the Android file picker. You choose which file to share or open."
+                                else -> "Opening the requested Android app."
+                            }
+                        } else {
+                            "Android has no available app to handle this request, or the request was blocked."
+                        }
                     }
-                    if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
-                        "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
-                    } else {
-                        "Android did not accept that phone-control action. Check the Accessibility service status and try again."
+                    else -> {
+                        if (!DeadshotAccessibilityService.isConnected(context)) {
+                            "Phone Control is not connected. Enable DEADSHOT AI Phone Control in Android Accessibility Settings, then try again."
+                        } else {
+                            val action = when (deviceCommand) {
+                                DeviceOwnerCommand.BACK -> AccessibilityDiagnosticAction.BACK
+                                DeviceOwnerCommand.HOME -> AccessibilityDiagnosticAction.HOME
+                                DeviceOwnerCommand.RECENTS -> AccessibilityDiagnosticAction.RECENTS
+                                DeviceOwnerCommand.NOTIFICATIONS -> AccessibilityDiagnosticAction.NOTIFICATIONS
+                                DeviceOwnerCommand.QUICK_SETTINGS -> AccessibilityDiagnosticAction.QUICK_SETTINGS
+                                else -> error("Unsupported diagnostic action.")
+                            }
+                            if (DeadshotAccessibilityService.performDiagnosticAction(context, action)) {
+                                "Done. Android accepted the ${deviceCommand.name.lowercase().replace('_', ' ')} command."
+                            } else {
+                                "Android did not accept that phone-control action. Check the Accessibility service status and try again."
+                            }
+                        }
                     }
                 }
             } else {
