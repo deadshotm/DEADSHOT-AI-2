@@ -37,11 +37,11 @@ The following source changes are committed in the new repository but are **not y
 4. **Rights and renderer gates:** Unreviewed asset rights allow an owner-review preview but block final export. Rejected assets cannot be selected. Chart/map placeholder treatments remain preview-visible warnings and block final export.
 5. **Final MP4 persistence:** A final MP4 is written to a hash-addressed filename only after independent QA. An encrypted receipt binds the file hash to the exact timeline and approved preview hashes. Creator History can list and re-verify final MP4 artifacts.
 6. **Permanent deletion:** A coordinated lifecycle manager removes text history/version snapshots, timeline versions, narration, evidence, imported assets, preview approvals and final MP4s. Deletion paths are constrained to the app-private files directory.
-7. **Build workflow:** CI now selects the committed repository-root Android project, avoids cancellation of an in-progress run, runs unit tests plus APK assembly, verifies the APK and uploads the APK artifact. Run #4 is in progress; no successful build result is claimed yet.
+7. **Build workflow:** CI selects the committed repository-root Android project, restores the preserved source snapshot, runs unit tests plus APK assembly, verifies the APK payload and embedded hashes, and uploads the Debug APK artifact. Run #43 passed on 2026-12-20. Run #44 is validating a follow-up refactor to reuse the shared safe app-launch helper. The successful CI result does not establish physical-device acceptance or production signing.
 
 ## Remaining blockers
 
-1. **Build and test:** Wait for the current CI run. Fix actual compiler/test failures before starting another build. The earlier legacy-source build attempt was cancelled before producing a reliable compile result.
+1. **Build and test:** Run #43 passed. Continue validating the latest commit in Run #44 and fix any reproducible compiler/test failure before further integration.
 2. **Sound design:** The real adapter still focuses on narration WAV mixing, fades, peak mastering and PCM measurement. Licensed music/ambience/SFX sourcing, multitrack cinematic design, LUFS mastering and listening QA remain incomplete.
 3. **Three Shorts:** The current Shorts plan creates one Short per run. A dedicated three-project batch workflow with independent IDs, narration manifests, vertical timelines, render receipts and QA is still required.
 4. **Delivery ZIP:** The packager class exists, but the app does not yet orchestrate the exact final package. It must contain one documentary MP4, exactly three Shorts MP4s, one metadata/references TXT and three or five validated thumbnail images—no extra project files.
