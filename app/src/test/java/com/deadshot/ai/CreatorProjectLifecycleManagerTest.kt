@@ -1,6 +1,5 @@
 package com.deadshot.ai
 
-import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
@@ -22,7 +21,6 @@ class CreatorProjectLifecycleManagerTest {
         val files = temporary.newFolder("app-files")
         val protector = TestProtector()
         val history = CreatorProjectHistoryStore(File(files, "creator-history"), protector)
-        val timeline = CreatorTimelineProjectStore(File(files, "creator-media"), protector)
         val projectId = "deadshot01"
         history.save(
             CreatorProjectRecord(
@@ -52,7 +50,7 @@ class CreatorProjectLifecycleManagerTest {
             File(this, "current.dscp").writeBytes(ByteArray(128))
         }
 
-        val lifecycle = CreatorProjectLifecycleManager(files, history, timeline)
+        val lifecycle = CreatorProjectLifecycleManager(files, history)
         assertTrue(lifecycle.permanentlyDelete(projectId))
         assertNull(history.get(projectId))
         assertFalse(File(files, "creator-projects/$projectId").exists())
