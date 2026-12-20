@@ -684,9 +684,9 @@ fun CreatorTimelinePreviewScreen(
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
             body = if (finalFile?.isFile == true) {
-                "Final documentary is ready locally and passed independent media QA. Next: prepare title, description, hashtags, tags, verified chapters, key points and thumbnail; review every field; connect Google OAuth; then approve upload and visibility. No ZIP is required."
+                "Final documentary is ready locally and passed independent media QA. The delivery ZIP is still on hold until exactly three separately rendered Shorts, one metadata/references TXT and three or five thumbnail files are generated and validated. YouTube upload remains a separate owner-approved action."
             } else {
-                "After final render and independent QA, DEADSHOT will prepare YouTube metadata for this video. Upload and publication must wait for your explicit approval."
+                "After final render and independent QA, the system must still generate and validate the three Shorts, metadata/references TXT and thumbnail options before the exact delivery ZIP can be built. Upload and publication must wait for your explicit approval."
             },
             warning = true
         )
