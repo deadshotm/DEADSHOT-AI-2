@@ -86,6 +86,7 @@ This document records the code-level runtime state, pinned model provenance and 
 ## 7. Storage, privacy and runtime policy
 
 - The app owns one foreground AudioRecord stream at 16 kHz mono. KWS and post-wake VAD/ASR consume copied PCM frames from the same in-process bus.
+- A process-wide exclusive AudioRecordOwnership lease is acquired before either the foreground service or standalone Whisper recorder is constructed. The lease stays held until AudioRecord has actually been released, so rapid Stop/Start and manual ASR cannot open overlapping microphone owners.
 - Microphone listening remains owner-started with a visible foreground notification and Android microphone permission. No boot receiver starts it automatically.
 - Raw PCM frames are transient and are not uploaded or persisted by this pipeline.
 - Environment tagging remains separate opt-in functionality; it is not an alarm detector or a guaranteed emergency service.
