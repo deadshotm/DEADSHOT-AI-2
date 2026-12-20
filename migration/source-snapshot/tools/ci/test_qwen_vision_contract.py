@@ -68,10 +68,14 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn('abiFilters += listOf("arm64-v8a")', gradle)
         self.assertIn('BUNDLED_GGUF_ALLOWLIST', verifier)
         self.assertIn('assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf', verifier)
+        self.assertIn('assets/models/qwen3.5-2b-Q4_K_M.gguf', verifier)
+        self.assertIn('QWEN_MASTER_BRAIN_SHA256', verifier)
         self.assertIn('appContext.assets.open(QWEN_VISION_PROJECTOR_ASSET)', runtime)
         self.assertNotIn('QWEN_VISION_PROJECTOR_URL', runtime)
         self.assertNotIn('downloadQwen35VisionProjector', runtime)
         self.assertIn('master brain', bundler.lower())
+        self.assertIn('QWEN_SHA256', bundler)
+        self.assertIn('assets_are_bundled', bundler)
         self.assertIn('"lib/arm64-v8a/libai-chat.so"', verifier)
 
 
