@@ -25,6 +25,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishRequest
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishGate
+import com.deadshot.ai.core.workflow.sha256
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
