@@ -117,23 +117,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             .putBoolean("wake_consent_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
-        if (granted) {
-            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                .onFailure {
-                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
-                        "Always-Ready voice could not start: " + (it.message ?: "Android rejected the microphone service.")
-                    )
-                }
-        }
         showWakeConsent = false
-    }
-    LaunchedEffect(Unit) {
-        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
-        ) {
-            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-        }
     }
 
     // The release APK already contains the pinned offline model bundle. Prepare
@@ -145,6 +129,21 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         if (!showWakeConsent) {
             try {
                 runtime.prepareOfflineMasterBrain()
+                // Start the shared audio pipeline only after the memory-heavy
+                // Master Brain has loaded successfully.
+                if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+                    context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+                ) {
+                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        .onFailure {
+                            com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                                "Always-Ready voice could not start: " +
+                                    (it.message ?: "Android rejected the microphone service.")
+                            )
+                        }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
