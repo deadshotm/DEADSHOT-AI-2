@@ -74,7 +74,9 @@ import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
@@ -1253,6 +1255,8 @@ fun ConversationHistoryScreen(
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
+    val timelineStore = remember(context) { CreatorTimelineProjectStore(File(context.filesDir, "creator-media"), AndroidKeystoreCreatorProjectDataProtector()) }
+    val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore, timelineStore) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
@@ -1313,12 +1317,12 @@ fun ConversationHistoryScreen(
         AlertDialog(
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text("Permanently delete project?") },
-            text = { Text("This deletes the project and all its version snapshots from this device. This cannot be undone.") },
+            text = { Text("This permanently deletes the text project and versions, editable timeline, narration, evidence ledger, imported video assets, previews, approvals and final MP4 files from this device. This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmPermanentDelete = null
                     scope.launch {
-                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.permanentlyDelete(projectId) } }
+                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { projectLifecycle.permanentlyDelete(projectId) } }
                         status = if (result.getOrDefault(false)) "Project permanently deleted." else "Could not permanently delete project."
                         reload()
                     }
