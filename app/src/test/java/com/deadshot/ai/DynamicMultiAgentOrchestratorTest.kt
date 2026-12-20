@@ -169,6 +169,43 @@ class DynamicMultiAgentOrchestratorTest {
         assertTrue(result.steps.single { it.stepId == "join" }.message.contains("joined"))
     }
 
+
+    @Test
+    fun suspendingProgressCallbacksAreSerializedAcrossParallelAgents() = runBlocking {
+        val activeCallbacks = AtomicInteger(0)
+        val maximumCallbacks = AtomicInteger(0)
+        val registry = SkillRegistry().apply {
+            register(skill("progress-a", SkillConcurrencyMode.PARALLEL_SAFE) {
+                delay(10)
+                Result.success("A")
+            })
+            register(skill("progress-b", SkillConcurrencyMode.PARALLEL_SAFE) {
+                delay(10)
+                Result.success("B")
+            })
+        }
+        val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+            .execute(
+                WorkflowPlan("progress-lock01", "Progress lock", listOf(
+                    WorkflowStepSpec("a", "progress-a", "A"),
+                    WorkflowStepSpec("b", "progress-b", "B")
+                )),
+                onStep = {
+                    val now = activeCallbacks.incrementAndGet()
+                    maximumCallbacks.updateAndGet { old -> maxOf(old, now) }
+                    try {
+                        delay(15)
+                    } finally {
+                        activeCallbacks.decrementAndGet()
+                    }
+                }
+            )
+
+        assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(1, maximumCallbacks.get())
+        assertEquals(0, activeCallbacks.get())
+    }
+
     private suspend fun overlapBarrier(
         started: AtomicInteger,
         bothStarted: CompletableDeferred<Unit>
