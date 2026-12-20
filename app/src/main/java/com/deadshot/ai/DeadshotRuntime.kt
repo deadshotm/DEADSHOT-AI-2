@@ -36,6 +36,9 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
@@ -73,6 +76,28 @@ class DeadshotRuntime(context: Context) {
     val taskOrchestrator = TaskOrchestrator(skillRegistry)
     /** Qwen3.5-2B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
+
+    private val _offlineBootstrapStatus = MutableStateFlow("PREPARING")
+    val offlineBootstrapStatus: StateFlow<String> = _offlineBootstrapStatus
+
+    /**
+     * Automatically verifies, installs and loads the single bundled offline
+     * Master Brain. No owner download/import step is part of the release path.
+     */
+    suspend fun prepareOfflineMasterBrain() {
+        _offlineBootstrapStatus.value = "VERIFYING_BUNDLED_ASSETS"
+        try {
+            localModel.prepareBundledMasterBrain()
+            _offlineBootstrapStatus.value = "READY"
+        } catch (cancelled: CancellationException) {
+            _offlineBootstrapStatus.value = "CANCELLED"
+            throw cancelled
+        } catch (error: Exception) {
+            _offlineBootstrapStatus.value =
+                "BLOCKED: " + (error.message ?: "Offline Master Brain setup failed.")
+            throw error
+        }
+    }
 
     private val localModelProvider = KnowledgeAugmentingProvider(
         LocalLlamaProvider(localModel), localKnowledge
