@@ -139,13 +139,17 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // The release APK already contains the pinned offline model bundle. Prepare
     // it automatically in the background; never ask the owner to download/load
     // the Master Brain manually. A failure remains visible through runtime state.
-    LaunchedEffect(runtime) {
-        try {
-            runtime.prepareOfflineMasterBrain()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Runtime records the exact blocked reason for the Home readiness UI.
+    LaunchedEffect(runtime, showWakeConsent) {
+        // Finish the first-run microphone choice before starting the memory-heavy
+        // local model load, avoiding a race with foreground audio initialisation.
+        if (!showWakeConsent) {
+            try {
+                runtime.prepareOfflineMasterBrain()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Runtime records the exact blocked reason for the Home readiness UI.
+            }
         }
     }
     if (showWakeConsent) {
