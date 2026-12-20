@@ -79,19 +79,20 @@ Files are first written to a temporary/quarantine location. They become accepted
 | Project Archivist | Existing encrypted history/version store | Persisted versions, restore test and deletion audit |
 | Workflow Orchestrator | Durable local dependency-aware job scheduler | Job graph, task states, checkpoint and recovery log |
 
-## 6. Current repository reality (baseline audit)
+## 6. Current repository reality (feature-branch audit)
 
-The current candidate code must be described honestly:
+The current feature branch has progressed beyond the original baseline. The following distinctions must remain visible:
 
-- `CreatorVoiceoverSkill` calls `AndroidPlatformNarrationEngine` and writes actual offline WAV narration chunks plus a manifest. This is a real media-producing adapter; the target device's voice quality and lifecycle still require physical-device verification.
-- `research_verification` has a live Crossref/Europe PMC scholarly metadata connector. It is not a full general-web research and claim-verification engine.
-- Most other specialist profiles are registered through `ModelAssistedSpecialistSkill`, whose code explicitly limits output to text/planning and disallows rendering, media inspection, FFmpeg, publishing or external tool execution.
-- `AndroidCreatorVideoMediaProbe` inspects imported MP4 track metadata. It does not edit or render video.
-- The existing workflow orchestrator validates dependencies and registration, but does not by itself provide missing media-generation/render engines.
+- `CreatorVoiceoverSkill` calls `AndroidPlatformNarrationEngine` and writes actual offline WAV narration chunks plus a manifest. Target-device voice quality and lifecycle still require physical-device verification.
+- `research_verification` has a live Crossref/Europe PMC scholarly metadata connector and a reviewed evidence ledger. It is not full general-web research or automatic proof that a claim is true.
+- `CreatorTimelineMaterializerSkill`, `CreatorTimelineCanvasRenderer`, `CreatorMp4PreviewPipeline` and `CreatorMp4ExportPipeline` now provide editable timeline generation, procedural animated graphics/kinetic typography, review MP4, and approval-gated H.264/AAC export. They do not generate photorealistic footage.
+- `CreatorTrustedAssetLibrary` and the Android frame provider support owner-imported assets with hash/provenance and licence records. Chart/map clips remain data-required placeholders until structured verified datasets are added.
+- `CreatorSoundDesignerSkill` produces a peak-mastered narration-only PCM WAV from verified narration. Licensed music/ambience/SFX acquisition, full soundtrack mixing, LUFS/true-peak mastering and associated rights automation are not complete.
+- The YouTube Data API v3 / Analytics API v2 adapter covers channel/video/comment reads, replies/moderation, metadata, visibility/scheduling, playlists, resumable upload, thumbnails and analytics. Google Identity Android OAuth is wired to the Security screen; the session and encrypted publish-job journal are bound into the runtime. This is not yet a complete YouTube Studio: the interactive channel/comment/publish dashboard, WorkManager orchestration, durable upload-session recovery and end-to-end account/device validation remain incomplete.
+- Most other specialist profiles are still registered through `ModelAssistedSpecialistSkill`, which is text/planning assistance and not a substitute for each named production engine. The workflow orchestrator correctly blocks missing or blueprint-only adapters.
 - The final ZIP packager packages files that already exist; it does not generate them.
-- There is no connected Motion Studio scene renderer, audio mixer, timeline editor or MP4 export engine yet.
 
-Do not rename a text-only specialist as a professional production engine to make it look complete.
+Never mark a text-only specialist as an operational production engine, and never describe an API adapter as a completed user workflow until its dashboard, approval path, persistence and real-account tests are connected.
 
 ## 7. Local-only dependency and model-pack policy
 
