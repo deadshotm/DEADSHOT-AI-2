@@ -8,6 +8,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,11 +45,24 @@ private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
 
+private val COSMIC_LENS_CHANNEL_MEMORY = """
+    The Cosmic Lens is an educational science documentary channel for global English-speaking general viewers and students.
+    Content pillars: space, astronomy, planetary science, Earth science, physics, scientific history and evidence-led mysteries.
+    Default language: English (en-US). Tone: balanced, curious, cinematic, authoritative but accessible, with a strong question-led hook and clear narrative payoff.
+    Visual identity: hybrid cinematic visuals, meaningful scene-specific motion, diagrams and animations, advanced kinetic typography; every meaningful narration unit must map to a relevant visual; never use a static-image slideshow.
+    Video cap: 2560x1440 (2K QHD), never 4K. Originality, source transparency, factual accuracy and monetization-safe educational presentation are mandatory; never invent trends, citations or metrics and never copy competitor designs.
+    Fixed narrator character: The Cosmic Lens Narrator. Use one consistent primary voice identity across all chapters and projects, with warm, calm, confident, articulate, intelligent documentary delivery and measured pacing. A second voice is rare and allowed only for a justified expert quote, dialogue or dramatic contrast.
+""".trimIndent()
+
 class MainActivity : ComponentActivity() {
     private lateinit var runtime: DeadshotRuntime
+    private lateinit var youtubeAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        youtubeAuthorizationLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            runtime.youtubeOAuthSession.completeAuthorization(this, result.data)
+        }
         window.statusBarColor = android.graphics.Color.rgb(7, 9, 13)
         window.navigationBarColor = android.graphics.Color.rgb(7, 9, 13)
         runtime = DeadshotRuntime(applicationContext)
@@ -237,22 +253,43 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                 )
             }
             composable("history") {
-                ConversationHistoryScreen(onResumeProject = { projectId ->
-                    studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
-                    nav.navigate("chat") { launchSingleTop = true }
-                })
+                ConversationHistoryScreen(
+                    onResumeProject = { projectId ->
+                        studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onPreviewProject = { projectId ->
+                        nav.navigate("creator-preview/$projectId")
+                    }
+                )
+            }
+            composable("research-evidence") {
+                CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
+            }
+            composable("creator-preview/{projectId}") { entry ->
+                val projectId = entry.arguments?.getString("projectId").orEmpty()
+                CreatorTimelinePreviewScreen(
+                    projectId = projectId,
+                    onBack = { nav.popBackStack() }
+                )
             }
             composable("studio") {
                 CreatorStudioScreen(
-                    brain = runtime.brain
-                ) { format, topic ->
+                    brain = runtime.brain,
+                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
+                ) { format, topic, channelId, channelName, channelProfile ->
                     studioPrompt = buildString {
                         appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
                         appendLine("Content format: $format")
                         appendLine("Owner-selected topic: $topic")
+                        appendLine("Channel ID: $channelId")
+                        appendLine("Channel name: $channelName")
+                        appendLine("Channel profile memory: ${channelProfile.replace(Regex("\\s+"), " ").trim()}")
+                        appendLine("Narrator profile ID: ${channelId}_primary_narrator_v1")
+                        appendLine("Narrator identity policy: lock the first successful offline voice for this channel and reuse it for all chapters and future projects. Never silently substitute another voice.")
                         appendLine("The owner has already selected the topic. Do not ask for routine creative approvals or pause between production stages.")
                         appendLine("Act as the Master Brain. Select the necessary backend specialist skills yourself, create a dependency-ordered workflow plan, and run each available registered engine in sequence.")
-                        appendLine("For The Cosmic Lens, target a global English-speaking general audience with clear educational storytelling.")
+                        appendLine("Use the selected channel profile memory as persistent channel context for every agent. Never mix memories from other channels.")
                         appendLine("Narration: use one consistent primary narrator for the entire documentary. A second voice is rare and allowed only for a clearly justified expert quote, dialogue or dramatic contrast—not one voice per chapter.")
                         appendLine("Visual standard: every meaningful narration unit must map to a relevant visual. Use purposeful cinematic motion, diagrams, scene transitions and advanced kinetic typography. Never substitute a static-image slideshow with voice-over for a documentary.")
                         appendLine("Video standard: maximum 2560x1440 (2K QHD); do not generate 4K. Create a proxy preview and run internal visual, narration-sync, audio and continuity checks before the final render. Do not pause for routine creative approval.")
@@ -272,7 +309,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                 SecurityScreen(
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
-                    onOfflineSettings = { nav.navigate("offline-model") }
+                    onOfflineSettings = { nav.navigate("offline-model") },
+                    onConnectYoutube = { runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher) }
                 )
             }
             composable("ai-provider") {
@@ -288,8 +326,48 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
 @Composable
 private fun CreatorStudioScreen(
     brain: com.deadshot.ai.core.brain.DeadshotBrain,
-    onStartProject: (String, String) -> Unit
+    onOpenEvidenceReview: () -> Unit,
+    onStartProject: (String, String, String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    val studioPreferences = remember(context) {
+        context.getSharedPreferences("deadshot_creator_studio_profiles", android.content.Context.MODE_PRIVATE)
+    }
+    var selectedChannelId by remember(studioPreferences) {
+        mutableStateOf(studioPreferences.getString("selected_channel_id", "the_cosmic_lens") ?: "the_cosmic_lens")
+    }
+    var personalChannelName by remember(studioPreferences) {
+        mutableStateOf(studioPreferences.getString("personal_channel_name", "My Personal Channel") ?: "My Personal Channel")
+    }
+    var personalChannelProfile by remember(studioPreferences) {
+        mutableStateOf(studioPreferences.getString("personal_channel_profile", "") ?: "")
+    }
+    var otherChannelName by remember(studioPreferences) {
+        mutableStateOf(studioPreferences.getString("other_channel_name", "Other Channel") ?: "Other Channel")
+    }
+    var otherChannelProfile by remember(studioPreferences) {
+        mutableStateOf(studioPreferences.getString("other_channel_profile", "") ?: "")
+    }
+    val selectedChannelName = when (selectedChannelId) {
+        "the_cosmic_lens" -> "The Cosmic Lens"
+        "personal_channel" -> personalChannelName.trim().ifBlank { "My Personal Channel" }
+        else -> otherChannelName.trim().ifBlank { "Other Channel" }
+    }
+    val selectedChannelProfile = when (selectedChannelId) {
+        "the_cosmic_lens" -> COSMIC_LENS_CHANNEL_MEMORY
+        "personal_channel" -> buildString {
+            append("Channel: $selectedChannelName. ")
+            append(personalChannelProfile.trim().ifBlank {
+                "The owner has not supplied a niche, target audience, language or style yet. Do not invent these details; follow the owner-selected topic and use clear, accurate storytelling."
+            })
+        }
+        else -> buildString {
+            append("Channel: $selectedChannelName. ")
+            append(otherChannelProfile.trim().ifBlank {
+                "The owner has not supplied a niche, target audience, language or style yet. Do not invent these details; follow the owner-selected topic and use clear, accurate storytelling."
+            })
+        }
+    }.replace(Regex("\\s+"), " ").take(1_500)
     var ideaBrief by remember { mutableStateOf("") }
     var topic by remember { mutableStateOf("") }
     var format by remember { mutableStateOf("YouTube Documentary") }
@@ -310,7 +388,7 @@ private fun CreatorStudioScreen(
             DeadshotOrb(compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CREATOR STUDIO", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
-                Text("Plan now · real video renderer still pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                Text("Motion Studio · preview-first · 2K export ceiling", color = Muted, fontSize = 10.sp)
             }
         }
 
@@ -321,12 +399,121 @@ private fun CreatorStudioScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB77B35))
         ) {
             Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("RENDER ENGINE · BLOCKED", color = Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text("MOTION STUDIO · INTEGRATED / DEVICE QA PENDING", color = Color(0xFF76D6FF), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "This build can prepare topic ideas, scripts and workflow plans. It cannot yet render a real documentary or Shorts video. The local timeline renderer, preview and MP4 export engine must pass QA before video production is marked available.",
+                    "The local engine can build editable timelines, render procedural motion graphics, import hash-checked still/video assets with owner-recorded licence status, create a proxy MP4 preview and export an approval-gated H.264/AAC MP4. Structured chart/map rendering and sustained 2K testing on this phone are still pending.",
                     color = Silver, fontSize = 10.sp, lineHeight = 15.sp
                 )
-                Text("No video file will be claimed or packaged until a real render exists.", color = Muted, fontSize = 9.sp)
+                Text("A real output is reported only after the media probe verifies the rendered file.", color = Muted, fontSize = 9.sp)
+                OutlinedButton(
+                    onClick = onOpenEvidenceReview,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("OPEN RESEARCH EVIDENCE REVIEW") }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = PanelRaised),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("0 · CHOOSE YOUR CHANNEL", color = Color(0xFFFF8192), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("Which channel is this project for?", color = Silver, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                listOf(
+                    "the_cosmic_lens" to "THE COSMIC LENS",
+                    "personal_channel" to "MY PERSONAL CHANNEL",
+                    "other_channel" to "ANOTHER CHANNEL"
+                ).forEach { option ->
+                    val selected = selectedChannelId == option.first
+                    OutlinedButton(
+                        onClick = {
+                            selectedChannelId = option.first
+                            studioPreferences.edit().putString("selected_channel_id", option.first).apply()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (selected) Color(0xFFFF8999) else Silver
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Crimson else Line)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(option.second, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            if (selected) Text("ACTIVE", color = Color(0xFFFF8999), fontSize = 8.sp)
+                        }
+                    }
+                }
+                when (selectedChannelId) {
+                    "the_cosmic_lens" -> {
+                        Text(
+                            "THE COSMIC LENS MEMORY IS ACTIVE. Its audience, English science-documentary positioning, cinematic visual rules and fixed narrator identity will be injected into topic research and every workflow agent.",
+                            color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+                        )
+                        Text("Narrator character: THE COSMIC LENS NARRATOR · one voice identity across chapters and projects.", color = Color(0xFF83D8FF), fontSize = 10.sp)
+                    }
+                    "personal_channel" -> {
+                        OutlinedTextField(
+                            value = personalChannelName,
+                            onValueChange = {
+                                personalChannelName = it.take(90)
+                                studioPreferences.edit().putString("personal_channel_name", personalChannelName).apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Your channel name") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = personalChannelProfile,
+                            onValueChange = {
+                                personalChannelProfile = it.take(1_500)
+                                studioPreferences.edit().putString("personal_channel_profile", personalChannelProfile).apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Channel memory: niche, audience, language, style") },
+                            placeholder = { Text("Describe your channel so DEADSHOT can remember its identity…") },
+                            minLines = 3,
+                            maxLines = 5
+                        )
+                    }
+                    else -> {
+                        OutlinedTextField(
+                            value = otherChannelName,
+                            onValueChange = {
+                                otherChannelName = it.take(90)
+                                studioPreferences.edit().putString("other_channel_name", otherChannelName).apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Other channel name") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = otherChannelProfile,
+                            onValueChange = {
+                                otherChannelProfile = it.take(1_500)
+                                studioPreferences.edit().putString("other_channel_profile", otherChannelProfile).apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Channel memory: niche, audience, language, style") },
+                            placeholder = { Text("Describe the channel identity and target audience…") },
+                            minLines = 3,
+                            maxLines = 5
+                        )
+                    }
+                }
+                Text(
+                    "The selected profile is saved on this phone and passed to the Master Brain for this channel's project only.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp
+                )
             }
         }
 
@@ -361,8 +548,9 @@ private fun CreatorStudioScreen(
                             try {
                                 val request = ModelRequest(
                                     prompt = """
-                                        You are the topic ideation specialist for The Cosmic Lens, an educational documentary channel for a global English-speaking general audience.
-                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas based on this interest: $brief
+                                        You are the topic ideation specialist for the selected channel: $selectedChannelName.
+                                        AUTHORITATIVE CHANNEL MEMORY: $selectedChannelProfile
+                                        Propose exactly five distinct, compelling long-form YouTube documentary topic ideas suitable for this channel, based on this interest: $brief
                                         Prioritise scientific curiosity, a clear central question, strong visual storytelling potential and truthful audience hooks.
                                         Do not claim a topic is trending, competitor-validated, or freshly researched. This is ideation only; live source and competitor verification happens in a later research workflow if that engine is available.
                                         Return only valid JSON with this exact schema:
@@ -474,7 +662,15 @@ private fun CreatorStudioScreen(
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp
                 )
                 Button(
-                    onClick = { onStartProject(format, topic.trim()) },
+                    onClick = {
+                        onStartProject(
+                            format,
+                            topic.trim(),
+                            selectedChannelId,
+                            selectedChannelName,
+                            selectedChannelProfile
+                        )
+                    },
                     enabled = topic.isNotBlank() && !loadingIdeas,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -507,7 +703,8 @@ private fun CreatorStudioScreen(
 private fun SecurityScreen(
     runtime: DeadshotRuntime,
     onProviderSettings: () -> Unit,
-    onOfflineSettings: () -> Unit
+    onOfflineSettings: () -> Unit,
+    onConnectYoutube: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var accessibilityInstalled by remember { mutableStateOf(DeadshotAccessibilityService.isInstalled(context)) }
@@ -565,6 +762,26 @@ private fun SecurityScreen(
             "Manage optional Qwen Cloud credentials and data-routing preferences.",
             onProviderSettings
         )
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF397B59) else Line)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("YOUTUBE CHANNEL AUTHORIZATION", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(runtime.youtubeOAuthSession.statusState.value, color = if (runtime.youtubeOAuthSession.connectedState.value) Color(0xFF75D49B) else Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("Connect the Google account that owns The Cosmic Lens. DEADSHOT requests YouTube read, upload, account management and Analytics permissions. Uploads, metadata edits, comment replies and moderation still require fresh owner approval for the exact action.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Button(onClick = onConnectYoutube, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Crimson, contentColor = Color.White)) {
+                    Text(if (runtime.youtubeOAuthSession.connectedState.value) "REAUTHORIZE / REFRESH YOUTUBE ACCESS" else "CONNECT GOOGLE / YOUTUBE")
+                }
+                if (runtime.youtubeOAuthSession.connectedState.value) {
+                    OutlinedButton(onClick = { runtime.youtubeOAuthSession.disconnectLocalSession() }, modifier = Modifier.fillMaxWidth()) {
+                        Text("CLEAR LOCAL SESSION")
+                    }
+                }
+            }
+        }
+
         SecurityStatusCard(
             "QWEN 3.5-2B MASTER BRAIN",
             modelStatus,
