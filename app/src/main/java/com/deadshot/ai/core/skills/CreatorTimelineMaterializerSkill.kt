@@ -431,7 +431,8 @@ class CreatorTimelineMaterializerSkill(
             "ANIMATED_GRAPHIC",
             "SCIENTIFIC_SIMULATION",
             "KINETIC_TYPOGRAPHY",
-            "SPLIT_SCREEN_COMPARISON"
+            "SPLIT_SCREEN_COMPARISON",
+            "MOVING_FOOTAGE"
         )
         val NEXT_DEPENDENCY = Regex("(?m)^OUTPUT FROM COMPLETED STEP ")
         val WORKFLOW_TITLE = Regex("(?m)^WORKFLOW TITLE: (.{1,200})$")
