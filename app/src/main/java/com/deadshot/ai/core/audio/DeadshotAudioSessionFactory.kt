@@ -8,6 +8,7 @@ import com.deadshot.ai.core.device.AccessibilityDiagnosticAction
 import com.deadshot.ai.core.device.DeadshotAccessibilityService
 import com.deadshot.ai.core.device.DeviceOwnerCommand
 import com.deadshot.ai.core.device.DeviceOwnerCommandParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.Closeable
@@ -148,13 +149,25 @@ class SileroVadCommandTranscriber(
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
     private val processing = AtomicBoolean(false)
+    private val commandActive = AtomicBoolean(false)
     private val timeoutSignalled = AtomicBoolean(false)
     private val elapsedSamples = java.util.concurrent.atomic.AtomicLong(0L)
 
     private lateinit var vad: SherpaSileroVadProcessor
 
     init {
-        vad = SherpaSileroVadProcessor(modelPath) { segment, sampleRate ->
+        vad = SherpaSileroVadProcessor(
+            modelPath = modelPath,
+            onProcessingError = { error ->
+                if (!closed.get()) {
+                    runCatching { onError(error) }
+                    if (!processing.get()) {
+                        vad.reset()
+                        completeCommand()
+                    }
+                }
+            }
+        ) { segment, sampleRate ->
             if (closed.get() || sampleRate != SAMPLE_RATE) return@SherpaSileroVadProcessor
             if (segment.size < MIN_SEGMENT_SAMPLES) {
                 // Ignore a very short false trigger and re-arm KWS immediately.
@@ -172,7 +185,7 @@ class SileroVadCommandTranscriber(
                     val result = asr.transcribeSamples(ownedSegment)
                     if (!closed.get() && result.text.isNotBlank()) onTranscript(result)
                 } catch (error: Throwable) {
-                    if (!closed.get()) onError(error)
+                    if (!closed.get()) runCatching { onError(error) }
                 } finally {
                     processing.set(false)
                     if (!closed.get()) {
@@ -185,28 +198,32 @@ class SileroVadCommandTranscriber(
     }
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || processing.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+
+        // The coordinator starts delivering command frames only after a wake.
+        // This flag makes completion idempotent across VAD timeout/error races
+        // and allows the same transcriber instance to handle the next wake.
+        if (commandActive.compareAndSet(false, true)) {
+            elapsedSamples.set(0L)
+            timeoutSignalled.set(false)
+        }
+        if (processing.get()) return
+
         val elapsed = elapsedSamples.addAndGet(samples.size.toLong())
         if (elapsed >= MAX_COMMAND_CAPTURE_SAMPLES && !processing.get() &&
             timeoutSignalled.compareAndSet(false, true)
         ) {
             // A wake phrase with no follow-up speech must not leave the coordinator
-            // waiting forever. The bounded VAD is reset before KWS is re-armed.
+            // waiting forever. Reset the bounded VAD before KWS is re-armed.
             vad.reset()
             completeCommand()
             return
         }
-        runCatching { vad.onAudioFrame(samples, sampleRate) }
-            .onFailure { error ->
-                if (!closed.get()) onError(error)
-                if (!closed.get() && !processing.get()) {
-                    vad.reset()
-                    completeCommand()
-                }
-            }
+        vad.onAudioFrame(samples, sampleRate)
     }
 
     private fun completeCommand() {
+        if (!commandActive.compareAndSet(true, false)) return
         elapsedSamples.set(0L)
         timeoutSignalled.set(false)
         onCommandComplete()
@@ -249,8 +266,15 @@ class DeadshotAudioSessionFactory(
         }
         val wakeModel = installer.installedWakeWordModelOrNull()
             ?: installer.installWakeWordPack()
-        val sileroModel = installer.installedSileroVadModelOrNull()
-            ?: runCatching { installer.installSileroVadPack() }.getOrNull()
+        val sileroModel = installer.installedSileroVadModelOrNull() ?: try {
+            installer.installSileroVadPack()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The bounded shared-stream energy segmenter remains available when
+            // the optional Silero pack cannot be installed or verified.
+            null
+        }
         val environmentModel = if (AudioMonitoringPreferences.isEnvironmentMonitoringEnabled(context)) {
             installer.installedEnvironmentalSoundModelOrNull()
         } else null
@@ -334,25 +358,32 @@ class DeadshotAudioSessionFactory(
             AudioUiStateStore.error("Voice command failed: ${error.message ?: "unknown error"}")
         }
         val onCommandComplete: () -> Unit = { coordinator.finishCommand() }
-        val commandTranscriber: AudioFrameProcessor = if (sileroModel != null) {
-            SileroVadCommandTranscriber(
-                modelPath = sileroModel.modelFile.absolutePath,
-                asr = asr,
-                scope = scope,
-                onTranscript = onTranscript,
-                onError = onError,
-                onCommandComplete = onCommandComplete,
-            )
-        } else {
-            // Safe fallback if the bundled Silero VAD asset cannot be verified or installed.
-            SharedStreamCommandTranscriber(
-                asr = asr,
-                scope = scope,
-                onTranscript = onTranscript,
-                onError = onError,
-                onCommandComplete = onCommandComplete,
-            )
+        val sileroTranscriber = sileroModel?.let { model ->
+            try {
+                SileroVadCommandTranscriber(
+                    modelPath = model.modelFile.absolutePath,
+                    asr = asr,
+                    scope = scope,
+                    onTranscript = onTranscript,
+                    onError = onError,
+                    onCommandComplete = onCommandComplete,
+                )
+            } catch (error: Exception) {
+                AudioUiStateStore.error(
+                    "Silero VAD could not initialize; using the bounded energy fallback. " +
+                        (error.message ?: error.javaClass.simpleName)
+                )
+                null
+            }
         }
+        val commandTranscriber: AudioFrameProcessor = sileroTranscriber
+            ?: SharedStreamCommandTranscriber(
+                asr = asr,
+                scope = scope,
+                onTranscript = onTranscript,
+                onError = onError,
+                onCommandComplete = onCommandComplete,
+            )
         val wakeProcessor = SherpaWakeWordProcessor(
             modelConfig = wakeModel.config,
             keywordsFile = wakeModel.keywordsFile.absolutePath,
