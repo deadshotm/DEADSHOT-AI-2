@@ -8,14 +8,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Optional Sherpa Silero VAD adapter. Do not enable until the verified model is installed.
- * Speech callbacks are invoked only after the native VAD lock is released, so callbacks
- * may safely reset or close the processor without re-entering a native processing call.
+ *
+ * Native VAD processing runs on a bounded serial worker, not on AudioRecord's
+ * capture thread. Callbacks are emitted after the native lock is released so
+ * consumers may safely reset or close the processor.
  */
 class SherpaSileroVadProcessor(
     modelPath: String,
+    private val onProcessingError: (Throwable) -> Unit = {},
     private val onSpeechSegment: (FloatArray, Int) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val nativeLock = Any()
     private val vad = Vad(
         config = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
@@ -26,17 +30,37 @@ class SherpaSileroVadProcessor(
                 windowSize = 512,
                 maxSpeechDuration = 12.0f,
             ),
-            sampleRate = 16_000,
+            sampleRate = SAMPLE_RATE,
             numThreads = 1,
             provider = "cpu",
             debug = false,
         )
     )
 
+    private val dispatcher = BoundedAudioFrameDispatcher(
+        maxQueuedFrames = MAX_QUEUED_FRAMES,
+        processFrame = ::processFrame,
+        onProcessingError = { error ->
+            if (!closed.get()) runCatching { onProcessingError(error) }
+        },
+        onClose = {
+            synchronized(nativeLock) {
+                runCatching { vad.reset() }
+                runCatching { vad.release() }
+            }
+        }
+    )
+
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
-        val segments = synchronized(this) {
+        if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        dispatcher.submit(samples)
+    }
+
+    private fun processFrame(samples: FloatArray, discontinuity: Boolean) {
+        if (closed.get()) return
+        val segments = synchronized(nativeLock) {
             if (closed.get()) return
+            if (discontinuity) vad.reset()
             vad.acceptWaveform(samples)
             val ready = ArrayList<FloatArray>()
             while (!vad.empty()) {
@@ -46,22 +70,31 @@ class SherpaSileroVadProcessor(
             }
             ready
         }
-        // Never call application code while holding the native VAD monitor.
+
+        // Never call application code while holding the native VAD lock.
         segments.forEach { segment ->
-            if (!closed.get()) onSpeechSegment(segment, 16_000)
+            if (!closed.get()) {
+                runCatching { onSpeechSegment(segment, SAMPLE_RATE) }
+                    .onFailure { error -> runCatching { onProcessingError(error) } }
+            }
         }
     }
 
-    @Synchronized
     fun reset() {
-        if (!closed.get()) runCatching { vad.reset() }
+        if (!closed.get()) synchronized(nativeLock) {
+            if (!closed.get()) runCatching { vad.reset() }
+        }
     }
 
-    @Synchronized
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            runCatching { vad.reset() }
-            runCatching { vad.release() }
+            // Release native VAD state after any in-flight acceptWaveform call.
+            dispatcher.close()
         }
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val MAX_QUEUED_FRAMES = 6 // 600 ms at the shared 100 ms capture cadence.
     }
 }
