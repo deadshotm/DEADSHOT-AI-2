@@ -1,0 +1,68 @@
+cmake_minimum_required(VERSION 3.31.6)
+
+project("ai-chat" VERSION 1.0.0 LANGUAGES C CXX)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT ANDROID)
+    message(FATAL_ERROR "The DEADSHOT local inference library must be cross-compiled with the Android NDK.")
+endif()
+
+if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
+    message(FATAL_ERROR "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. This build targets arm64-v8a only.")
+endif()
+
+# Project source ZIP is extracted under .ci/incoming/<project>; llama.cpp is
+# checked out at .ci/llama.cpp by the pinned CI step.
+set(LLAMA_SRC "${CMAKE_CURRENT_LIST_DIR}/../../../../../../llama.cpp")
+if(NOT EXISTS "${LLAMA_SRC}/CMakeLists.txt")
+    message(FATAL_ERROR "Pinned llama.cpp source was not prepared at: ${LLAMA_SRC}")
+endif()
+
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
+# Build libmtmd without desktop CLI tools for Qwen3.5 local image input.
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
+set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
+set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+set(GGML_SYSTEM_ARCH "ARM")
+set(GGML_OPENMP OFF)
+
+add_subdirectory("${LLAMA_SRC}" "${CMAKE_CURRENT_BINARY_DIR}/build-llama")
+
+add_library(ai-chat SHARED ai_chat.cpp)
+
+target_compile_definitions(ai-chat PRIVATE
+    GGML_SYSTEM_ARCH=${GGML_SYSTEM_ARCH}
+    GGML_CPU_KLEIDIAI=$<BOOL:${GGML_CPU_KLEIDIAI}>
+    GGML_OPENMP=$<BOOL:${GGML_OPENMP}>
+)
+
+target_include_directories(ai-chat PRIVATE
+    "${LLAMA_SRC}"
+    "${LLAMA_SRC}/common"
+    "${LLAMA_SRC}/include"
+    "${LLAMA_SRC}/ggml/include"
+    "${LLAMA_SRC}/ggml/src"
+    "${LLAMA_SRC}/tools/mtmd"
+)
+
+target_link_libraries(ai-chat PRIVATE
+    llama
+    llama-common
+    mtmd
+    android
+    log
+)
