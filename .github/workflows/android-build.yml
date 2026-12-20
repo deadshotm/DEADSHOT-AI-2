@@ -65,9 +65,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/ci/reconstruct_project.py \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --github-output "$GITHUB_OUTPUT"
+          if [ -f "$GITHUB_WORKSPACE/app/build.gradle.kts" ] && [ -f "$GITHUB_WORKSPACE/settings.gradle.kts" ]; then
+            # The committed root project contains the current media engines,
+            # agent adapters, research evidence flow and remodeled Compose UI.
+            # The legacy archives are integrity-verified above and remain
+            # recovery inputs; they are not the latest build source.
+            REPO_ROOT="$GITHUB_WORKSPACE" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["REPO_ROOT"])
+          required = [
+              "app/src/main/java/com/deadshot/ai/core/domain/ActionRisk.kt",
+              "app/src/main/java/com/deadshot/ai/core/security/SecureVault.kt",
+              "app/src/main/java/com/deadshot/ai/core/memory/EncryptedMemoryStore.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/SkillRegistry.kt",
+              "app/src/main/java/com/deadshot/ai/core/device/DeviceProfile.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorTrustedAssetLibrary.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4PreviewPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/media/CreatorMp4ExportPipeline.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorSoundDesignerSkill.kt",
+              "app/src/main/java/com/deadshot/ai/core/skills/CreatorVideoEditorSkill.kt",
+          ]
+          missing = [path for path in required if not (root / path).is_file()]
+          if missing:
+              raise SystemExit("Root project is incomplete; missing required migrated/current files: " + ", ".join(missing))
+          print("Verified five restored legacy foundations and five current creator-engine files.")
+          PY
+            echo "project_root=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+            echo "source_mode=current-reconstructed-root" >> "$GITHUB_OUTPUT"
+            echo "Building the current root Android project; old archives are verified recovery backups."
+          else
+            python3 tools/ci/reconstruct_project.py \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
       - name: Capture reconstructed Android source for migration review
         shell: bash
         run: |
