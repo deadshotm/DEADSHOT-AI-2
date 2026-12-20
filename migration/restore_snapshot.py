@@ -58,6 +58,48 @@ def main() -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
 
+
+    # The reconstructed repository root may contain a partial Android project
+    # (settings.gradle.kts and app/build.gradle.kts copied from an overlay).
+    # Never let that partial root shadow the complete archived base project.
+    helper = root / "tools" / "ci" / "universal_project.py"
+    if helper.is_file():
+        helper_text = helper.read_text(encoding="utf-8")
+        old_selection = """    existing = find_project(repo)
+    if existing:
+        project = existing
+    else:
+        archives = [repo / name for name in PREFERRED if (repo / name).is_file()]
+        if not archives:
+            archives = sorted(repo.glob("*.zip"))
+        if not archives:
+            fail("No Android project found and no source ZIP archive exists in the repository.")
+"""
+        new_selection = """    existing = find_project(repo)
+    repo_root = repo.resolve()
+    # A project detected at the repository root is not necessarily complete:
+    # source overlays may have copied Gradle files there without the archived base.
+    # Prefer a verified source ZIP whenever the only detected project is repo root.
+    if existing and existing.resolve() != repo_root:
+        project = existing
+    else:
+        archives = [repo / name for name in PREFERRED if (repo / name).is_file()]
+        if not archives:
+            archives = sorted(repo.glob("*.zip"))
+        if not archives:
+            if existing:
+                project = existing
+            else:
+                fail("No Android project found and no source ZIP archive exists in the repository.")
+        else:
+            project = None
+"""
+        if old_selection not in helper_text:
+            fail("Could not safely apply archived-project selection fix: expected source block not found.")
+        helper_text = helper_text.replace(old_selection, new_selection, 1)
+        helper.write_text(helper_text, encoding="utf-8")
+        print("Patched CI project selection to prefer the complete archived base over a partial repository-root overlay.")
+
     archives = sorted(root.glob("DEADSHOT*.zip"))
     if len(archives) != 4:
         fail(f"Expected four restored source ZIP archives; found {len(archives)}.")
