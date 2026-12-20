@@ -1,36 +1,42 @@
 # DEADSHOT AI
 
-**An owner-controlled, local-first personal AI assistant for Android.**
+DEADSHOT AI is being reconstructed and rewritten from the original repository with an audit-first workflow. The new repository is not declared production-ready until the Android source, runtime contracts, media pipeline, tests and target-device behavior have been verified.
 
-This repository is a reconstruction workspace for DEADSHOT AI, based on the public source project and its implementation notes. The goal is not to blindly mirror the old repository: preserve verified behavior, reorganize the project into a maintainable architecture, correct misleading status claims, and validate each subsystem before calling it complete.
+## Migration status
 
-## Product architecture
+- Original source baseline: `Monirul12080/DEADSHOT-AI`, main tree `c10bcaeb898e0c4b6e186af4b97cc3641ec914c0`.
+- All 175 original Git blobs are preserved in `migration/source-snapshot/` and `migration/source-snapshot-binary/`.
+- `migration/SOURCE_SNAPSHOT_MANIFEST.json` records the original blob hashes and sizes.
+- `migration/restore_snapshot.py` restores and verifies every blob against its original Git SHA-1, checks all four ZIP archives and validates the concatenated source-overlay bundle.
+- The restore/prepare stages have succeeded. The first Android unit-test/APK build and repository-root reconstruction are still being validated.
+- Relevant unmerged source branches are audited in [PR_BRANCH_AUDIT.md](docs/PR_BRANCH_AUDIT.md). Draft PRs are not being merged blindly.
 
-- **One Master Brain** routes requests to local/optional cloud models and backend specialist skills.
-- **Four user-facing destinations:** Chat, History, Studio, Security. Specialist skills are not separate app tabs.
-- **Local-first operation:** offline chat, local knowledge, voice and basic phone controls are designed to remain available without a cloud connection.
-- **Optional online providers:** cloud use is opt-in, clearly identified, and may incur provider charges.
-- **Owner-controlled device access:** no root; sensitive actions require approval. Screen inspection is one-shot and requires Android MediaProjection consent.
-- **Persistent creator history:** save, archive, restore, delete, permanent delete and version restore.
-- **Creator Studio:** planning and workflow orchestration must not be represented as completed rendering until a real preview, animation, export and media-validation pipeline exists.
+## Intended architecture
 
-## Source baseline and reconstruction
+- One Android APK with a central Master Brain and registered specialist skills.
+- Online-first for research and advanced creator workflows; offline-first for local chat, device operations and available local models.
+- Sensitive phone actions and external account/publishing actions require explicit owner approval.
+- Creator History supports save, archive, restore, delete, permanent delete and version history.
+- Creator Studio uses a structured timeline, real preview, owner approval and a separate final-export gate.
+- 2K maximum export; one consistent primary narrator per channel; secondary voices only when justified.
+- Final delivery target: one documentary, exactly three Shorts, one metadata/references TXT and three or five thumbnail options.
 
-- Original public source: https://github.com/Monirul12080/DEADSHOT-AI
-- Reviewed branch: `main`
-- Reviewed source tree: `c10bcaeb898e0c4b6e186af4b97cc3641ec914c0`
-- Source snapshot reviewed: 2026-12-20
+## Known work still required
 
-The previous project stores its base Android project in source ZIP archives and applies tracked files from `source-overlay/` during CI preparation. The overlay is not itself the complete Gradle project. The reconstruction must preserve this distinction until the base source is extracted and independently reviewed.
+- Integrate and test the unmerged Motion Studio, channel-memory and preview-gate work.
+- Connect research results to a pending evidence ledger and map evidence to narration beats.
+- Connect trusted assets to scenes and ensure unresolved chart/map placeholders cannot pass final QA.
+- Complete real sound design beyond narration mixing/peak normalization.
+- Build three independent Shorts projects as part of a documentary delivery.
+- Rework primary navigation to Chat, History, Studio and Security.
+- Validate model memory, thermal behavior, audio, accessibility and MediaCodec on the target Android 11 device.
 
-## Target device and constraints
+## Repository structure
 
-Android 11 / Infinix HOT 11S class device, 6 GB RAM, 128 GB storage. Keep installation lean, use on-demand model downloads, verify hashes, avoid background model loading, and never assume GPU acceleration or sustained performance without physical-device testing.
+- `migration/source-snapshot/`: preserved original source files.
+- `migration/source-snapshot-binary/`: lossless Base64 sidecars for binary source assets.
+- `migration/SOURCE_SNAPSHOT_MANIFEST.json`: original tree/blob inventory.
+- `migration/restore_snapshot.py`: verified source restoration.
+- `docs/`: audits, architecture decisions and implementation notes.
 
-## Validation policy
-
-A source import is not a successful build. A successful CI build is not physical-device acceptance. Do not trigger builds or GitHub Actions until source reconstruction, dependency review, and workflow audit are complete.
-
-## Current state
-
-Initial repository documentation has been created. Source architecture review and structured reconstruction are in progress. See `docs/SOURCE_AUDIT.md` and `docs/RECONSTRUCTION_NOTES.md`.
+**Status:** reconstruction in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
