@@ -55,10 +55,14 @@ class ProfessionalSkillCatalogTest {
         val editor = ProfessionalSkillCatalog.find("professional_video_editor")
         assertNotNull(sound)
         assertNotNull(editor)
-        assertTrue(sound!!.qualityGates.size >= 7)
-        assertTrue(editor!!.qualityGates.size >= 8)
-        assertTrue(sound.requiredEngines.contains("ffmpeg_audio_graph"))
-        assertTrue(editor.requiredEngines.contains("timeline_engine"))
+        assertEquals(5, sound!!.qualityGates.size)
+        assertEquals(6, editor!!.qualityGates.size)
+        assertTrue(sound.requiredEngines.containsAll(
+            listOf("pcm_wav_mixer", "narration_peak_master", "streaming_pcm_audio_analyzer")
+        ))
+        assertTrue(editor.requiredEngines.containsAll(
+            listOf("timeline_engine", "android_media_codec_encoder", "mp4_muxer", "independent_media_probe", "preview_approval_gate")
+        ))
         assertTrue(editor.qualityGates.any { it.id == "preview_approval" })
     }
 
