@@ -973,8 +973,8 @@
     },
     {
       "path": "tools/ci/bundle_qwen_vision_projector.py",
-      "sha": "540b82f4b8ca4da74df8b5dd64bfb654c1828a2c",
-      "size": 7145,
+      "sha": "adb0c6b53f6bf3d4efdd6af32b70352d826c6429",
+      "size": 7134,
       "storage": "direct"
     },
     {
