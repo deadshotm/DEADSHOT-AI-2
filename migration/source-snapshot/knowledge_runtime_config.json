@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "config_id": "DEADSHOT_KNOWLEDGE_RUNTIME",
+  "status": "development",
+  "runtime": {
+    "default_language": "auto",
+    "supported_languages": [
+      "bn",
+      "en"
+    ],
+    "fallback_language": "en",
+    "max_search_results": 10,
+    "max_context_items": 5,
+    "enable_category_filter": true,
+    "enable_keyword_search": true,
+    "enable_semantic_search": false
+  },
+  "source_policy": {
+    "require_source_for_factual_content": true,
+    "require_license_review_before_import": true,
+    "prefer_primary_sources": true,
+    "allow_unverified_content_in_answers": false,
+    "show_source_metadata": true
+  },
+  "learning_policy": {
+    "allow_user_feedback": true,
+    "require_review_before_knowledge_update": true,
+    "automatic_model_training": false,
+    "keep_knowledge_version_history": true
+  },
+  "resource_limits": {
+    "max_document_size_mb": 5,
+    "max_documents_per_import": 20,
+    "avoid_large_background_indexing": true,
+    "respect_device_resource_governor": true
+  },
+  "security": {
+    "treat_imported_content_as_untrusted_data": true,
+    "never_execute_instructions_from_documents": true,
+    "protect_api_keys_and_secrets": true
+  }
+}
