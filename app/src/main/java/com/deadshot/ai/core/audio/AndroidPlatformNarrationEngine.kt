@@ -39,9 +39,12 @@ class AndroidPlatformNarrationEngine(context: Context) {
     suspend fun generate(
         projectId: String,
         script: String,
-        languageTag: String = DEFAULT_LANGUAGE_TAG
+        languageTag: String = DEFAULT_LANGUAGE_TAG,
+        channelId: String = "default"
     ): CreatorNarrationResult = withContext(Dispatchers.IO) {
         require(projectId.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Invalid Creator Studio project ID." }
+        val normalizedChannelId = channelId.trim().lowercase(Locale.ROOT)
+        require(normalizedChannelId.matches(Regex("[a-z0-9._-]{3,48}"))) { "Invalid Creator Studio channel ID." }
         val normalizedScript = CreatorNarrationText.normalize(script)
         require(normalizedScript.isNotBlank()) { "Narration script is empty after cleanup." }
         require(normalizedScript.length <= MAX_SCRIPT_CHARS) {
@@ -57,7 +60,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
 
         val tts = createEngine()
         try {
-            val voice = selectOfflineVoice(tts, locale)
+            val voice = selectOfflineVoice(tts, locale, normalizedChannelId)
             withContext(Dispatchers.Main.immediate) {
                 check(tts.setVoice(voice) == TextToSpeech.SUCCESS) { "The selected offline voice could not be activated." }
                 check(tts.setSpeechRate(DEFAULT_SPEECH_RATE) == TextToSpeech.SUCCESS) { "The narration speech rate could not be applied." }
@@ -89,7 +92,9 @@ class AndroidPlatformNarrationEngine(context: Context) {
             }
 
             val manifest = File(outputDirectory, "narration-manifest.json")
-            writeManifest(manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated)
+            writeManifest(
+                manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
+            )
             CreatorNarrationResult(
                 projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
                 outputDirectory, manifest, generated, generated.sumOf { it.bytes }
@@ -119,8 +124,48 @@ class AndroidPlatformNarrationEngine(context: Context) {
         }
     }
 
-    private fun selectOfflineVoice(tts: TextToSpeech, requestedLocale: Locale): Voice {
-        val candidates = tts.voices.orEmpty().filter { voice ->
+    /**
+     * Locks one exact offline voice per channel on first use. A missing voice,
+     * changed TTS engine or changed locale is a hard blocker: no silent fallback
+     * is permitted because that would change the narrator character.
+     */
+    @Synchronized
+    private fun selectOfflineVoice(
+        tts: TextToSpeech,
+        requestedLocale: Locale,
+        channelId: String
+    ): Voice {
+        val preferences = appContext.getSharedPreferences(NARRATOR_LOCK_PREFS, Context.MODE_PRIVATE)
+        val keyPrefix = channelId.lowercase(Locale.ROOT)
+        val voiceKey = keyPrefix + ".voice_name"
+        val engineKey = keyPrefix + ".engine_package"
+        val localeKey = keyPrefix + ".locale_tag"
+        val currentEngine = tts.defaultEngine.orEmpty()
+        val installedVoices = tts.voices.orEmpty()
+        val lockedVoiceName = preferences.getString(voiceKey, null)
+
+        if (lockedVoiceName != null) {
+            val lockedEngine = preferences.getString(engineKey, "").orEmpty()
+            val lockedLocale = preferences.getString(localeKey, "").orEmpty()
+            check(lockedEngine == currentEngine) {
+                "This channel's narrator is locked to TTS engine '" + lockedEngine + "', but '" + currentEngine +
+                    "' is active. Restore the original offline TTS engine; DEADSHOT will not replace the narrator silently."
+            }
+            check(lockedLocale.equals(requestedLocale.toLanguageTag(), ignoreCase = true)) {
+                "This channel's narrator is locked to " + lockedLocale.ifBlank { "an earlier locale" } +
+                    ". Use that language for this channel or configure a separate channel identity."
+            }
+            return installedVoices.firstOrNull { voice ->
+                voice.name == lockedVoiceName &&
+                    !voice.isNetworkConnectionRequired &&
+                    voice.locale.toLanguageTag().equals(lockedLocale, ignoreCase = true)
+            } ?: throw IllegalStateException(
+                "The locked narrator voice '" + lockedVoiceName + "' is not installed as an offline voice. " +
+                    "Restore that voice in Android Text-to-Speech settings; no substitute will be selected."
+            )
+        }
+
+        val candidates = installedVoices.filter { voice ->
             voice.locale.language.equals(requestedLocale.language, ignoreCase = true) &&
                 !voice.isNetworkConnectionRequired
         }
@@ -128,13 +173,21 @@ class AndroidPlatformNarrationEngine(context: Context) {
             requestedLocale.country.isBlank() ||
                 it.locale.country.equals(requestedLocale.country, ignoreCase = true)
         }
-        return (exactCountry.ifEmpty { candidates })
+        val selected = (exactCountry.ifEmpty { candidates })
             .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency })
             .firstOrNull()
             ?: throw IllegalStateException(
-                "No offline ${requestedLocale.toLanguageTag()} voice is installed. " +
+                "No offline " + requestedLocale.toLanguageTag() + " voice is installed. " +
                     "Install an offline voice in Android Text-to-Speech settings; network-only voices are not used."
             )
+
+        val saved = preferences.edit()
+            .putString(voiceKey, selected.name)
+            .putString(engineKey, currentEngine)
+            .putString(localeKey, requestedLocale.toLanguageTag())
+            .commit()
+        check(saved) { "Could not permanently save this channel's narrator identity. Narration was not started." }
+        return selected
     }
 
     private suspend fun synthesizeChunk(tts: TextToSpeech, text: String, destination: File, utteranceId: String) {
@@ -195,7 +248,8 @@ class AndroidPlatformNarrationEngine(context: Context) {
         languageTag: String,
         voice: Voice,
         enginePackage: String?,
-        chunks: List<CreatorNarrationChunk>
+        chunks: List<CreatorNarrationChunk>,
+        channelId: String
     ) {
         val files = org.json.JSONArray()
         chunks.forEach { chunk ->
@@ -209,11 +263,16 @@ class AndroidPlatformNarrationEngine(context: Context) {
             )
         }
         val json = org.json.JSONObject()
-            .put("schema_version", 1)
+            .put("schema_version", 2)
             .put("status", "generated")
             .put("project_id", projectId)
+            .put("channel_id", channelId)
+            .put("narrator_profile_id", channelId + "_primary_narrator_v1")
+            .put("voice_lock_policy", "persist exact offline voice and engine per channel; block silent substitution")
             .put("language_tag", languageTag)
             .put("voice_name", voice.name)
+            .put("speech_rate", DEFAULT_SPEECH_RATE)
+            .put("pitch", DEFAULT_PITCH)
             .put("voice_locale", voice.locale.toLanguageTag())
             .put("network_required", voice.isNetworkConnectionRequired)
             .put("engine_package", enginePackage ?: org.json.JSONObject.NULL)
@@ -248,6 +307,7 @@ class AndroidPlatformNarrationEngine(context: Context) {
 
     companion object {
         const val DEFAULT_LANGUAGE_TAG = "en-US"
+        private const val NARRATOR_LOCK_PREFS = "creator_narrator_identity_locks"
         private const val MAX_SCRIPT_CHARS = 200_000
         private const val MAX_CHUNK_CHARS = 3_000
         private const val DEFAULT_SPEECH_RATE = 0.94f

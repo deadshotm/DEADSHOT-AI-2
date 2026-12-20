@@ -25,25 +25,42 @@ import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.ProfessionalSkillRegistrar
 import com.deadshot.ai.core.skills.OpenScholarlyResearchSkill
 import com.deadshot.ai.core.skills.CreatorVoiceoverSkill
+import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
+import com.deadshot.ai.core.skills.CreatorVideoEditorSkill
+import com.deadshot.ai.core.skills.CreatorSoundDesignerSkill
+import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
+import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
+import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import java.io.File
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
+    val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
+    val youtubePublishJobStore = CreatorYouTubePublishJobStore(
+        File(context.filesDir, "creator-projects"),
+        AndroidKeystoreCreatorProjectDataProtector()
+    )
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)
     val offlineAsr = OfflineAsrRuntime(context.applicationContext)
     val audioModelInstaller = AudioModelPackInstaller(context.applicationContext)
 
-    // Fourteen specialists use bounded text/planning adapters; the research role is replaced by a dedicated open-scholarly search adapter.
+    // Specialist roles use bounded text/planning adapters unless a real media/research adapter is registered below.
     // Real external engines remain separately gated and are never implied by this registration.
     /**
      * All specialist roles are always available to the Master Brain as backend
      * text/planning adapters. A text adapter is not a substitute for its named
      * production engine: live research, media rendering, licence verification,
      * analytics, persistent project operations and device control remain blocked
-     * until their real integrations are installed and independently validated.
+     * until their real integrations are installed and independently validated. The sound designer currently produces a verified narration-only PCM master; full licensed music/ambience/SFX sourcing and mastering remain in progress.
      */
     val professionalSkillProfiles = ProfessionalSkillCatalog.runtimeProfiles()
     private val modelAssistedTextSkillIds = professionalSkillProfiles
@@ -85,13 +102,46 @@ class DeadshotRuntime(context: Context) {
             registry = skillRegistry,
             profiles = professionalSkillProfiles,
             generate = { request -> brain.generate(request) },
-            excludedSkillIds = setOf("research_verification")
+            excludedSkillIds = setOf("research_verification", "professional_video_editor")
         )
         val voiceProfile = professionalSkillProfiles.first { it.id == "voice_director" }
         skillRegistry.register(
             CreatorVoiceoverSkill(
                 profile = voiceProfile,
                 engine = AndroidPlatformNarrationEngine(context.applicationContext)
+            )
+        )
+        val soundProfile = professionalSkillProfiles.first { it.id == "sound_designer" }
+        skillRegistry.register(
+            CreatorSoundDesignerSkill(
+                profile = soundProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects")
+            )
+        )
+        val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
+        val timelineStore = CreatorTimelineProjectStore(
+            File(context.filesDir, "creator-media"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+        skillRegistry.register(
+            CreatorTimelineMaterializerSkill(
+                profile = timelineProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                projectStore = timelineStore,
+                generate = { request -> brain.generate(request) }
+            )
+        )
+        val editorProfile = professionalSkillProfiles.first { it.id == "professional_video_editor" }
+        val previewArtifactStore = CreatorPreviewArtifactStore(
+            File(context.filesDir, "creator-projects"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+        skillRegistry.register(
+            CreatorVideoEditorSkill(
+                profile = editorProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                timelineStore = timelineStore,
+                previewArtifactStore = previewArtifactStore
             )
         )
         val researchProfile = professionalSkillProfiles.first { it.id == "research_verification" }
