@@ -15,6 +15,7 @@ import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectCodec
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrack
+import com.deadshot.ai.core.media.CreatorTimelineAsset
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
