@@ -144,8 +144,6 @@ class WorkflowOrchestrator(
             val unavailableReason = when {
                 profile?.readiness == SkillReadiness.SPECIFIED_ONLY ->
                     "This specialist is currently a backend blueprint only; its production adapter is not integrated."
-                profile?.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
-                    "This specialist's production engine integration is still in progress."
                 profile?.readiness == SkillReadiness.DISABLED ->
                     "This specialist is disabled by the application."
                 skillRegistry.find(step.skillId) == null ->
@@ -210,6 +208,9 @@ class WorkflowOrchestrator(
                 status == WorkflowStepStatus.SUCCEEDED &&
                     profile?.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
                     "MODEL-ASSISTED TEXT OUTPUT ONLY · No media was rendered, no live source was independently verified, and no external action was performed. Output: ${taskResult.message}"
+                status == WorkflowStepStatus.SUCCEEDED &&
+                    profile?.readiness == SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
+                    "PARTIAL ENGINE OUTPUT · The registered adapter completed only its supported subset; advanced features remain unavailable. Output: ${taskResult.message}"
                 status == WorkflowStepStatus.SUCCEEDED &&
                     profile?.readiness == SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
                     "Adapter completed, but target-device verification is still pending. Output: ${taskResult.message}"
