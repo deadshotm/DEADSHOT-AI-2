@@ -77,6 +77,8 @@ import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
+import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
 import com.deadshot.ai.core.workflow.WorkflowStepStatus
 import com.deadshot.ai.core.workflow.WorkflowStepResult
@@ -1257,6 +1259,7 @@ fun ConversationHistoryScreen(
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val timelineStore = remember(context) { CreatorTimelineProjectStore(File(context.filesDir, "creator-media"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore, timelineStore) }
+    val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
@@ -1266,6 +1269,9 @@ fun ConversationHistoryScreen(
     var confirmClear by remember { mutableStateOf(false) }
     var confirmPermanentDelete by remember { mutableStateOf<String?>(null) }
     var selectedVersionProject by remember { mutableStateOf<String?>(null) }
+    var selectedMediaProject by remember { mutableStateOf<String?>(null) }
+    var mediaArtifacts by remember { mutableStateOf<List<CreatorFinalExportArtifact>>(emptyList()) }
+    var loadingMedia by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
     suspend fun reload() {
@@ -1329,6 +1335,35 @@ fun ConversationHistoryScreen(
                 }) { Text("PERMANENT DELETE") }
             },
             dismissButton = { TextButton(onClick = { confirmPermanentDelete = null }) { Text("CANCEL") } }
+        )
+    }
+
+    selectedMediaProject?.let { projectId ->
+        AlertDialog(
+            onDismissRequest = { selectedMediaProject = null; mediaArtifacts = emptyList() },
+            title = { Text("FINAL MEDIA EXPORTS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        loadingMedia -> Text("Verifying saved MP4 files and QA receipts…", color = AiMuted, fontSize = 12.sp)
+                        mediaArtifacts.isEmpty() -> Text("No independently verified final MP4 is stored for this project yet. Open Preview / Export to continue.", color = AiMuted, fontSize = 12.sp)
+                        else -> mediaArtifacts.forEach { artifact ->
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(artifact.file.name, color = AiText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${artifact.width}×${artifact.height} · ${artifact.durationMillis / 1_000L}s · ${artifact.file.length() / (1024L * 1024L)} MiB", color = AiMuted, fontSize = 10.sp)
+                                Text("Independent QA: ${artifact.qaChecks.size} checks · SHA-256 ${artifact.sha256.take(16)}…", color = AiMuted, fontSize = 9.sp)
+                                Text(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(artifact.createdAtEpochMs)), color = AiMuted, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedMediaProject = null; mediaArtifacts = emptyList() }) { Text("CLOSE") }
+            },
+            dismissButton = {
+                TextButton(onClick = { onPreviewProject(projectId); selectedMediaProject = null }) { Text("OPEN STUDIO") }
+            }
         )
     }
 
@@ -1486,6 +1521,23 @@ fun ConversationHistoryScreen(
                                         TextButton(onClick = { confirmPermanentDelete = project.id }) { Text("PERMANENT DELETE") }
                                     }
                                 }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        onClick = {
+                                            selectedMediaProject = project.id
+                                            loadingMedia = true
+                                            mediaArtifacts = emptyList()
+                                            scope.launch {
+                                                val result = runCatchingCancellable {
+                                                    withContext(Dispatchers.IO) { mediaArtifactStore.listFinalExports(project.id) }
+                                                }
+                                                mediaArtifacts = result.getOrDefault(emptyList())
+                                                loadingMedia = false
+                                                if (result.isFailure) status = "Could not verify saved final media: ${result.exceptionOrNull()?.message ?: "storage error"}"
+                                            }
+                                        }
+                                    ) { Text("MEDIA EXPORTS") }
+                                }
                             }
                         }
                     }
@@ -1494,7 +1546,7 @@ fun ConversationHistoryScreen(
         }
         if (status.isNotBlank()) Text(status, color = AiMuted, fontSize = 10.sp)
         Text(
-            if (showProjects) "Creator project records and up to eight prior text snapshots are encrypted at rest with an Android Keystore AES-GCM key in app-private storage. This history does not imply rendered video files exist."
+            if (showProjects) "Creator project records and up to eight prior text snapshots are encrypted at rest with an Android Keystore AES-GCM key. Final MP4s are stored separately with hash-bound independent QA receipts; imported assets, narration and previews remain in app-private project storage."
             else "Saved conversations are encrypted locally. Creator projects use separate app-private project storage.",
             color = AiMuted,
             fontSize = 10.sp,
