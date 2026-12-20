@@ -348,14 +348,31 @@ class LocalLlamaRuntime private constructor(context: Context) {
      * No second model/provider setup or separate vision-download button is needed.
      */
     suspend fun downloadQwen35MasterBrainBundle(): File {
-        val masterBrain = if (isQwen35Installed) {
-            selectedModel ?: throw IOException("The verified Qwen Master Brain file is missing.")
-        } else {
-            downloadQwen35()
-        }
-        // Only the text Master Brain is downloaded; the vision component ships in the APK.
+        // Always re-enter the verifier: a previously selected file may have been
+        // truncated or modified after installation. A valid file is reused; an
+        // invalid one is replaced from the pinned APK asset or legacy recovery.
+        val masterBrain = downloadQwen35()
+        // Only the text Master Brain is materialized to private storage; the
+        // matching vision component must already be embedded in the release APK.
         if (!isQwen35VisionInstalled) installBundledQwen35VisionProjector()
         return masterBrain
+    }
+
+    /**
+     * First-run release bootstrap. It refuses to fall back to a network download:
+     * both mandatory Qwen payloads must be present in the installed APK.
+     * Assets are checksum-verified by the existing installers before use.
+     */
+    suspend fun prepareBundledMasterBrain(): File {
+        fun requireAsset(path: String) {
+            val present = runCatching { appContext.assets.open(path).use { true } }.getOrDefault(false)
+            if (!present) throw IOException("Required offline APK asset is missing: $path")
+        }
+        requireAsset("models/$QWEN_FILE_NAME")
+        requireAsset(QWEN_VISION_PROJECTOR_ASSET)
+        val model = downloadQwen35MasterBrainBundle()
+        if (!isQwen35Loaded) loadSelectedModel()
+        return model
     }
     /**
      * Copies the pinned Qwen vision projector bundled in the APK to app-private storage.
