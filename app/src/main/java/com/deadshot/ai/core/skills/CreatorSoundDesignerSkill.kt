@@ -16,9 +16,10 @@ import java.security.MessageDigest
 /**
  * Real local PCM sound-design stage.
  *
- * It assembles the hash-verified narration WAV chunks into one stereo 48 kHz
- * master stem with the bounded-memory PCM mixer. It deliberately does not invent
- * music, ambience, SFX or licence clearance when no trusted stems are supplied.
+ * It assembles hash-verified narration WAV chunks and, when configured, the same
+ * encrypted project soundtrack assignments used by Creator Studio preview/final export.
+ * External audio is accepted only from the hash-verified private asset library after
+ * owner-entered commercial-use evidence; no model-generated file paths are trusted.
  */
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
