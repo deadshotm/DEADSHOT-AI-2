@@ -274,6 +274,14 @@ fun DeadshotHomeScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = 0.72f))
                     ) {
                         Text(brainModelStatus, Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = HomeText, fontSize = 9.sp)
+                        if (bootstrap.startsWith("BLOCKED")) {
+                            Text(
+                                bootstrap.removePrefix("BLOCKED: ").take(110),
+                                color = Color(0xFFFF8292),
+                                fontSize = 8.sp,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
             }
