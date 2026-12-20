@@ -151,9 +151,6 @@ fun CreatorTimelinePreviewScreen(
             val savedArtifact = saved?.let {
                 runCatching { previewArtifactStore.load(projectId, creatorTimelineSha256(it)) }.getOrNull()
             }
-            val savedFinal = savedArtifact?.let {
-                runCatching { previewArtifactStore.loadFinal(projectId, it.timelineSha256, it.sha256) }.getOrNull()
-            }
             val storedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
             val savedApproval = storedApproval?.takeIf {
                 savedArtifact != null &&
@@ -161,6 +158,11 @@ fun CreatorTimelinePreviewScreen(
                     it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
             }
             val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
+            val savedFinal = savedArtifact?.let {
+                if (saved != null && CreatorTimelineValidator.validate(saved, trustSnapshot).mayRenderFinal) {
+                    runCatching { previewArtifactStore.loadFinal(projectId, it.timelineSha256, it.sha256) }.getOrNull()
+                } else null
+            }
             val evidence = evidenceLedger.listRecords()
             assetRecords = assetLibrary.listRecords()
             LoadedCreatorPreviewState(saved, narration, savedArtifact, savedFinal, savedApproval, trustSnapshot, evidence)
