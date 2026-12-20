@@ -225,11 +225,14 @@ class SileroVadCommandTranscriber(
 }
 
 /** Service lifecycle bridge: only the foreground service owns the mic; runtime supplies processors. */
-fun interface AudioIntelligenceSessionFactory {
+interface AudioIntelligenceSessionFactory {
     suspend fun create(context: Context, scope: CoroutineScope): Closeable?
 
-    /** Synchronous preflight before Android is allowed to open the microphone. */
-    fun validateBeforeCapture() = Unit
+    /**
+     * Mandatory synchronous preflight before Android is allowed to open the microphone.
+     * Every implementation must explicitly prove its engine readiness; there is no permissive default.
+     */
+    fun validateBeforeCapture()
 }
 
 object AudioIntelligenceServiceBridge {
