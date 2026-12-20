@@ -316,7 +316,13 @@ class CreatorTimelineMaterializerSkill(
             durationFrames = projectDurationFrames,
             primaryNarratorId = manifest.narratorProfileId,
             narrationBeats = beats,
-            assets = selectedAssets.values.toList(),
+            assets = selectedAssets.values.map { asset ->
+                CreatorTimelineAsset(
+                    id = asset.id,
+                    sha256 = asset.sha256,
+                    sourceReference = asset.sourceReference
+                )
+            },
             clips = clips
         )
 
