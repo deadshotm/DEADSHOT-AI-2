@@ -1,0 +1,1059 @@
+{
+  "schemaVersion": 1,
+  "sourceRepository": "Monirul12080/DEADSHOT-AI",
+  "sourceRef": "main",
+  "sourceTreeSha": "c10bcaeb898e0c4b6e186af4b97cc3641ec914c0",
+  "sourceBlobCount": 175,
+  "files": [
+    {
+      "path": ".github/workflows/android-build.yml",
+      "sha": "0c2738f2eee375e5a46baf9af866216a2af4e402",
+      "size": 11519,
+      "storage": "direct"
+    },
+    {
+      "path": "DEADSHOT_AI_First_Personal_Release_Source.zip",
+      "sha": "543d128b0f94fa33511f970facb044e5152ddb47",
+      "size": 11596,
+      "storage": "direct"
+    },
+    {
+      "path": "DEADSHOT_AI_Integrated_Development_Source.zip",
+      "sha": "e376ed07eb5df1e5786c1b523d6e1d6d6476ca96",
+      "size": 19107,
+      "storage": "direct"
+    },
+    {
+      "path": "DEADSHOT_Premium_UI_Source_Fixed.zip",
+      "sha": "3e4a59755f6fa4e10a103f7b66763a743de51f87",
+      "size": 11742,
+      "storage": "base64-sidecar"
+    },
+    {
+      "path": "DEADSHOT_Premium_UI_Source_Initial.zip",
+      "sha": "e10ca68150f614c2a66b437d700531f660417d26",
+      "size": 11741,
+      "storage": "base64-sidecar"
+    },
+    {
+      "path": "KnowledgeEngine(1).kt",
+      "sha": "cc792a5de15ef58e7cc0629be3e39753cf18618b",
+      "size": 3630,
+      "storage": "direct"
+    },
+    {
+      "path": "KnowledgeRepository.kt",
+      "sha": "e23e1f4cbcd7c80310a157aa6a1d8287ed65b749",
+      "size": 11896,
+      "storage": "direct"
+    },
+    {
+      "path": "core_knowledge_catalog(1).json",
+      "sha": "09cb0f67a36e22412e4e37cfecf2afcdc02e8e02",
+      "size": 3742,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/AI_RUNTIME_AND_SAFETY.md",
+      "sha": "08c72db8443c7342cdbe696ee0db21a568dc64e2",
+      "size": 8919,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/ANDROID_11_DEVICE_ACCEPTANCE_TEST.md",
+      "sha": "daa5d2119888bdf9228605b32977db6142b64755",
+      "size": 8563,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/DEADSHOT_INDEPENDENT_OWNERSHIP.md",
+      "sha": "282ed285dd36b71df2d46455de214f6d8cb76b7c",
+      "size": 6787,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/DEADSHOT_MOTION_STUDIO_LOCAL_ENGINE_PLAN.md",
+      "sha": "d95fb44ce8c961fa1bd6cac8109565479c9f0b53",
+      "size": 24109,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/FINAL_HOME_SCREEN_VISUAL_SPEC.md",
+      "sha": "34c81c0ad1a74b01103593d4ad9e160655af3d78",
+      "size": 2820,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/FRONTEND_SCOPE.md",
+      "sha": "ba70f6bcdda7e346dff09cad9cb6e9158f6a9927",
+      "size": 2097,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_STATUS.md",
+      "sha": "5dbe4361e2008890fad8d7db704769ac28c8e7e9",
+      "size": 12270,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/REAL_SKILL_EXECUTION_CONTRACT.md",
+      "sha": "b152804a9918917fa6216e5f58255fe24787670d",
+      "size": 12267,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/SMART_PARALLEL_DEVELOPMENT_WORKFLOW.md",
+      "sha": "1d1fb830b1eb68dd9acb718b3e82fffe2787cd6c",
+      "size": 3652,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/audio/AUDIO_MODEL_PACKS_AND_VERIFICATION.md",
+      "sha": "990cbdae8c5d04d4de24b47bdbe23aa519cf8bb9",
+      "size": 6244,
+      "storage": "direct"
+    },
+    {
+      "path": "docs/audio/LOCAL_AUDIO_INTELLIGENCE_PLAN.md",
+      "sha": "d43dbf8bc5cbb12d8dda94f8f4b09277747f4148",
+      "size": 4423,
+      "storage": "direct"
+    },
+    {
+      "path": "knowledge_document_schema.json",
+      "sha": "629c76d6bb480f71e7a8b98c1566b00616549080",
+      "size": 2258,
+      "storage": "direct"
+    },
+    {
+      "path": "knowledge_manifest.json",
+      "sha": "97c4c5af1ef1f26e17e9935d90de96e76edc407d",
+      "size": 1167,
+      "storage": "direct"
+    },
+    {
+      "path": "knowledge_runtime_config.json",
+      "sha": "65fa954881b7b858edc825119db882f7173c335e",
+      "size": 1205,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay.b64.1",
+      "sha": "8043f7dfff631a48d75ea00b61fd0da2976dcc3e",
+      "size": 6000,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay.b64.2",
+      "sha": "548a060e82a1786f0ce8b1d6e5b62179047a58df",
+      "size": 6000,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay.b64.3",
+      "sha": "db1937abc42d2ef9f945b9ecf17b37a9ed0a1afc",
+      "size": 6000,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay.b64.4",
+      "sha": "cda9752c063272228f44207bbcc6d7cd79c08ebc",
+      "size": 5060,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/build.gradle.kts",
+      "sha": "d49f1506211ff3d4b2bf4cb114502dada2c40584",
+      "size": 2445,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/AndroidManifest.xml",
+      "sha": "dc4a12c518cfe375bdb527067c31860eeb3f07c8",
+      "size": 2791,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/knowledge/core_knowledge_catalog.json",
+      "sha": "add21ec01c18da6a48e7f38f64a5b601e3c28ff2",
+      "size": 2710,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/knowledge/knowledge_document_schema.json",
+      "sha": "654083bb08c669f0b0cc292cdc949f146122848a",
+      "size": 1944,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/knowledge/knowledge_manifest.json",
+      "sha": "39ea01bd51c9a4dd01097e3bb08cf500e9599290",
+      "size": 958,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/knowledge/knowledge_runtime_config.json",
+      "sha": "cd14666c00ef36e7707ed0ee74cfe5a674f6eb18",
+      "size": 1186,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/licenses/OPENAI-WHISPER-MIT-LICENSE.txt",
+      "sha": "d25552598bb9c5400612159ed4bab92ce12a5ce5",
+      "size": 1063,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/licenses/README.md",
+      "sha": "965014396e1981306af6ddc1daa8153e20c10a29",
+      "size": 1005,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/licenses/SHERPA-ONNX-APACHE-2.0-LICENSE.txt",
+      "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "size": 11358,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/assets/ui/deadshot_visual_identity.json",
+      "sha": "a50bea765387f13d2d743a2bc69192e3a6b17522",
+      "size": 3363,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/cpp/CMakeLists.txt",
+      "sha": "81f635d57332dec7d7459a0c2b6bcfedc934655e",
+      "size": 2213,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/cpp/ai_chat.cpp",
+      "sha": "608dbfc98e5e4b913179faa7d5c50cf51414dbfa",
+      "size": 26599,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/cpp/logging.h",
+      "sha": "b990020e4c0df12226147c02d1cc2742f986ba46",
+      "size": 2080,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/arm/aichat/AiChat.kt",
+      "sha": "b72a24ec1d4f3fb5d0bcafeeb4fdd979b709db9c",
+      "size": 333,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/arm/aichat/InferenceEngine.kt",
+      "sha": "26c1668724662f9fb57f93f725e36d5678a4aced",
+      "size": 2368,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/arm/aichat/internal/InferenceEngineImpl.kt",
+      "sha": "67d719d0090379049715e92e499f26e91fb7f597",
+      "size": 12752,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/AiScreens.kt",
+      "sha": "1ad9105bca01ce93bf165039110e190956ce8894",
+      "size": 106591,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/DeadshotHomeScreen.kt",
+      "sha": "c1f575655814df2f52d0877024d16ca5bbe0af5d",
+      "size": 16218,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/DeadshotOrb.kt",
+      "sha": "badef1202e5d1cdcbd44d407b226f87c887e6db6",
+      "size": 8339,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt",
+      "sha": "3919dd2b82624c85e06ebe002cbf0423f717fdb0",
+      "size": 6052,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/MainActivity.kt",
+      "sha": "9ba2f4fa72a5645c863da153bfe3fb98c01dd6fe",
+      "size": 53653,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt",
+      "sha": "3bc888ecec083dab7f6014687e7bd6ca202642c8",
+      "size": 10989,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AndroidPlatformNarrationEngine.kt",
+      "sha": "bde81ad7fe73f1a5a2248552b830224163d32dec",
+      "size": 13849,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioCaptureController.kt",
+      "sha": "fb0ba2ff8a12fea2ca3afbbf88abab26dccdc29b",
+      "size": 1329,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioContextAnalyzer.kt",
+      "sha": "d9c7e85a252f9b8800375be69746fa9545cfe700",
+      "size": 1872,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioFrameBus.kt",
+      "sha": "b08fffc1a40c50cb315dced3bc9854d767882261",
+      "size": 1453,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioIntelligenceCoordinator.kt",
+      "sha": "c98ac951d6ff6ae10dba5fa3eef603a86e0a4ca7",
+      "size": 2345,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioModelPackCatalog.kt",
+      "sha": "f222b77ea3dce5b10a850015244870fd0faa5001",
+      "size": 4434,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioModelPackInstaller.kt",
+      "sha": "44c109dd9798ca95acfde68685c9064883b16712",
+      "size": 34695,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioMonitoringPreferences.kt",
+      "sha": "529c18280cf719dd9a12595ab7d9bcac9ca55225",
+      "size": 854,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/AudioUiStateStore.kt",
+      "sha": "cb76c06b844aa771c4029f450d6e0fe430652dc4",
+      "size": 7624,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/BundledTtsAssets.kt",
+      "sha": "c5b8933aa1094a2aebab84e171a08a332d5817b7",
+      "size": 7889,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/CreatorNarrationScriptExtractor.kt",
+      "sha": "47f51ec44795b0304f41e19f82e0620c4a33f17b",
+      "size": 3000,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/DeadshotAudioCaptureService.kt",
+      "sha": "775e9806960c38700922f47f10eda03c6990f6bd",
+      "size": 9853,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/DeadshotAudioSessionFactory.kt",
+      "sha": "b1c8b78a2cbb2186ec71a4a1bc9c08bf80321f72",
+      "size": 17095,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/DeadshotWakeWordKeywordValidator.kt",
+      "sha": "d921ea9c76f0554afa16c6a79a38ef14d74e5577",
+      "size": 1686,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/OfflineAsrRuntime.kt",
+      "sha": "7f37d6d5f0c0d98902d78e137ee31e2c77acdb1f",
+      "size": 21801,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/SherpaEnvironmentalSoundProcessor.kt",
+      "sha": "75cfb4e81acdd4ad1ce6a24097376e6b1d035401",
+      "size": 4470,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/SherpaSileroVadProcessor.kt",
+      "sha": "9fe74962127d82aae6cd83e4789c3f258be3c027",
+      "size": 2248,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/SherpaSpeakerTurnAnalyzer.kt",
+      "sha": "2ccad4e7ce180d945dae06cc528c8eee186b1346",
+      "size": 1928,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/SherpaWakeWordProcessor.kt",
+      "sha": "e49025a8880285751dd96f1b2d232915f77b45c1",
+      "size": 3353,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/SherpaWhisperLanguageIdentifier.kt",
+      "sha": "e3630d1c488b97859dd12e964ac014b0277525b2",
+      "size": 1262,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/audio/WakeWordCommandTranscriber.kt",
+      "sha": "c6417e7784d6c4aa6d5beae0a02b20401698eb03",
+      "size": 1619,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/BrainModels.kt",
+      "sha": "f723cbab8b8692dc0b75bec4cff70280c12ecb82",
+      "size": 2514,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/ConversationContextBuilder.kt",
+      "sha": "af044c00aba7853c1d15bf79a565122529837524",
+      "size": 1467,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/CoroutineResults.kt",
+      "sha": "887edecc3e6abda8780639c0eec1374970532699",
+      "size": 585,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/DeadshotBrain.kt",
+      "sha": "6ff2ddbe71c3c655e7645dd6a0ab88fb0d19a810",
+      "size": 3085,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/KnowledgeAugmentingProvider.kt",
+      "sha": "5adddc8502c556642d6e1541fbc590f91e6951dd",
+      "size": 1527,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/ModelRouter.kt",
+      "sha": "41954ec45c8f5d79e11568bc51060d4cf7aff197",
+      "size": 4348,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/brain/TaskOrchestrator.kt",
+      "sha": "059a7d409cc4c05dd94e01711052298e42a1fcdc",
+      "size": 2319,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/DeadshotAccessibilityService.kt",
+      "sha": "7e5db3814376120718cc85adc90d3958aeda08ec",
+      "size": 7513,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/DeviceOwnerCommandParser.kt",
+      "sha": "6d00b249a0d6c1bbaaaa0efb76e0feeffc4c4dc3",
+      "size": 4303,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/OneShotScreenCaptureService.kt",
+      "sha": "3bd8edf71a1c4a6a713ce0e63707447f233ff4e5",
+      "size": 11373,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/io/CancellableFileDigest.kt",
+      "sha": "69c915178fa08535be58e3c1cc5823583120f1c8",
+      "size": 1416,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/knowledge/KnowledgeEngine.kt",
+      "sha": "dbdd20b2d5678903bf24b7ba4af33f6d2075f069",
+      "size": 8858,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/media/AndroidCreatorVideoMediaProbe.kt",
+      "sha": "e5c7343046e831d0be898468a5f8bbc67ee61c75",
+      "size": 2843,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/media/CreatorFrameMath.kt",
+      "sha": "67d10d92fee34087cafcd24b7f6c651607a98805",
+      "size": 2735,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/media/CreatorTimelineCanvasRenderer.kt",
+      "sha": "75f99131d9b0e9429d5018f711ca22d70c9e724f",
+      "size": 20277,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/media/CreatorTimelineContract.kt",
+      "sha": "6dc2421a2dab119332d3790aaff72601b02095ef",
+      "size": 15551,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/memory/MemoryTools.kt",
+      "sha": "ca7b59280ae4f9d8d0370f04bb990c1ad6f56767",
+      "size": 2424,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/models/BundledModelAssets.kt",
+      "sha": "2a1bf3cc3efe9bd8073ed5214d88daa415c61fcb",
+      "size": 8924,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/GeminiConfigurationStore.kt",
+      "sha": "d182a816fd8fd0a38b6939fd3766fd1576990b15",
+      "size": 2757,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/GeminiInteractionsProvider.kt",
+      "sha": "d25606504d00865d815ea13759d9649854acb583",
+      "size": 5930,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/Lfm3OmniNative.kt",
+      "sha": "1300660df75b636c399d908142bf11a24210c806",
+      "size": 605,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaProvider.kt",
+      "sha": "4d3975bcd1b7fe43a5d44f6e60aa9949c1538ebb",
+      "size": 1383,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt",
+      "sha": "3df9c03d26fb027cb318d5767741a7eb5b264d53",
+      "size": 33266,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalModelMemoryBudget.kt",
+      "sha": "54f9a85ae2c2631175104aceb63c8039984057a6",
+      "size": 1724,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/QwenCloudConfigurationStore.kt",
+      "sha": "955a904c1bdbc7208ed66408708a06e6d269ba92",
+      "size": 4312,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/QwenCloudProvider.kt",
+      "sha": "fa394dafd8902ea374b142150066883cff321b77",
+      "size": 7730,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/QwenVisionNative.kt",
+      "sha": "8738d54327e9e327159bd7f8f626ce0f2ee0a7b1",
+      "size": 587,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/research/OpenScholarlyResearchRepository.kt",
+      "sha": "23188a76e9f6ae7ce012341d81aef75b14d027b3",
+      "size": 11938,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/CreatorVoiceoverSkill.kt",
+      "sha": "6624a67545b9843582ee63ec0faed0f4ccd06963",
+      "size": 2581,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/LocalKnowledgeLookupSkill.kt",
+      "sha": "44601fc638ec8d098247dcbeb9921b94d7006779",
+      "size": 1063,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/ModelAssistedSpecialistSkill.kt",
+      "sha": "27eac18c4340efcad4bbba9d6fc692cc1d0d1406",
+      "size": 4391,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/OpenScholarlyResearchSkill.kt",
+      "sha": "7b88c1eb50990d572948ba397148188ed37cdfbd",
+      "size": 4298,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillCatalog.kt",
+      "sha": "d22ba5fdf4c28649ac03e9c17710607a179c4a4b",
+      "size": 21025,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/ProfessionalSkillRegistrar.kt",
+      "sha": "81dc18f6709c4d4ab7c2178e6248713110971ffd",
+      "size": 912,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/skills/SkillInvocationParser.kt",
+      "sha": "d3921d6f0bd701d13068ad54110d56a34f1fa7b3",
+      "size": 3603,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/CreatorDeliveryPackager.kt",
+      "sha": "0da2527586d7753dfcba7ad9c674ab8e6e5bda64",
+      "size": 13389,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/CreatorProjectDataProtector.kt",
+      "sha": "2ec322ac6a788ab9f6e9c084bfe807f1d0709a4b",
+      "size": 4471,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/CreatorProjectHistoryStore.kt",
+      "sha": "7b10335b4797fe4197e4c7778f75c3cd71da8b31",
+      "size": 12420,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/CreatorWorkflowPlanFactory.kt",
+      "sha": "093ee35ac378b552175248388069a57b9e9e7c83",
+      "size": 10848,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/TopicIdeaParser.kt",
+      "sha": "1799acb6258986170c4ca1bbc3676a6451fa3919",
+      "size": 1939,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/WorkflowCheckpointCodec.kt",
+      "sha": "a88973f89cc053aee2762ddbfd9d6138921772aa",
+      "size": 6505,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/WorkflowOrchestrator.kt",
+      "sha": "9bc94f5a28b64e03f8859c7bc1d12ac76d6297bc",
+      "size": 15330,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/workflow/WorkflowPlanParser.kt",
+      "sha": "f2053833ed14cd0085467aeb5485c5ab43efb54c",
+      "size": 6012,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/drawable-nodpi/deadshot_logo4.jpg",
+      "sha": "39ce0dc28f21ee8fe8c824d3f3ae8fcbf4476a83",
+      "size": 8785,
+      "storage": "base64-sidecar"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/drawable-nodpi/deadshot_orb10.jpg",
+      "sha": "7a7af2e9ab67146da2a5d56bf5aec10051d9126a",
+      "size": 3663,
+      "storage": "base64-sidecar"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/drawable/deadshot_launcher_foreground.xml",
+      "sha": "1976298427d1a6a3073942599a3efee60c0893cc",
+      "size": 133,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "sha": "2ff0a565c16c01e5b3e0ab4782f8f2b4f6381ebb",
+      "size": 222,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/mipmap-anydpi/ic_launcher.xml",
+      "sha": "1976298427d1a6a3073942599a3efee60c0893cc",
+      "size": 133,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/values/deadshot_brand.xml",
+      "sha": "a5406ede26b96d65dd0612a8157bd9a1d475ae03",
+      "size": 83,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/values/strings.xml",
+      "sha": "af29e17021cdf41bbea9af47906ff0eba35d108e",
+      "size": 430,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/res/xml/deadshot_accessibility_service.xml",
+      "sha": "c8a53faec7af84c5c466377d8d7ca1ee99abd50d",
+      "size": 537,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/AudioContextAnalyzerTest.kt",
+      "sha": "534823e804788e5a398641ce170d9374148b0778",
+      "size": 725,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/AudioFrameBusTest.kt",
+      "sha": "b409607c704893c38798fd8ddf1c518f0034d314",
+      "size": 1371,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/AudioIntelligenceCoordinatorTest.kt",
+      "sha": "a326f5531ac7648d60aec719261e7846aed5858f",
+      "size": 2767,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/AudioModelPackCatalogTest.kt",
+      "sha": "8ed1988ce9af12fd8c9cacbfbe3d4fc7b827f01f",
+      "size": 2173,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/AudioUiStateStoreTest.kt",
+      "sha": "74a4ce8e2051a7e6189859ee106b83d3b1791af9",
+      "size": 4610,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CancellableFileDigestTest.kt",
+      "sha": "9ab6d1a18a6903a748e983dde0d0aa1b6d47278f",
+      "size": 1574,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ConversationContextBuilderTest.kt",
+      "sha": "e7486b32de6a10eddd6bd6fbe6c165df9b909131",
+      "size": 1890,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CoroutineResultsTest.kt",
+      "sha": "e6718f15508171b9209bd321e4d4db8568caec24",
+      "size": 1214,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorDeliveryPackagerTest.kt",
+      "sha": "dc23c7c2e6ef4ba0d3620d80ce7108f46dc6af7f",
+      "size": 6827,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorFrameMathTest.kt",
+      "sha": "7fcb4610265e4effd4236e1b28d38437d08bd8b8",
+      "size": 3671,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorNarrationScriptExtractorTest.kt",
+      "sha": "61c33a4c262752942f7d8956589c4b5904021c18",
+      "size": 2760,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorNarrationTextTest.kt",
+      "sha": "3cc530f3eadad3656d0f605127a8dba2dc233d92",
+      "size": 1512,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorProjectHistoryStoreTest.kt",
+      "sha": "2d801ee2b08ea0acc31139f1d4d93f93def8a8a3",
+      "size": 10628,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorTimelineContractTest.kt",
+      "sha": "9df4dedbf461b97f8ef2bfd433852d111cfa3a40",
+      "size": 11184,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/CreatorWorkflowPlanFactoryTest.kt",
+      "sha": "cc6e7c6252c5984fea6c0da93df3663fd6a5be04",
+      "size": 3883,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/DeadshotOrbMotionTest.kt",
+      "sha": "e8b51c38dd67af0886d9ae5d45c82d4908f5ca04",
+      "size": 1480,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/DeadshotWakeWordKeywordValidatorTest.kt",
+      "sha": "697069f24da42c4dbc372469fe5aba5aa3ca157e",
+      "size": 2644,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/DeviceOwnerCommandParserTest.kt",
+      "sha": "7e570595654c6b3973f8296f94cb5e76a3680b07",
+      "size": 4431,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/GeminiInteractionsResponseTest.kt",
+      "sha": "c33a96057d545da025aac3f7ae1b91c88be2f73e",
+      "size": 1338,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/KnowledgeEngineSearchTest.kt",
+      "sha": "ddc12ecf4518d1de6e53072971aa00d963d0020d",
+      "size": 1008,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ModelAssistedSpecialistSkillTest.kt",
+      "sha": "d3fffb9e877f7025904e1beb36033a3bf176add4",
+      "size": 2184,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ModelRouterIntegrationTest.kt",
+      "sha": "a012fdbd090cbaca5794e404ce88b8f42c101e4d",
+      "size": 6458,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/OfflineAsrRuntimeSafetyTest.kt",
+      "sha": "18ee251c44e2e48154440f887c5d38cddeb1c9b0",
+      "size": 1722,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/OpenScholarlyResearchRepositoryTest.kt",
+      "sha": "2570cead2e45126b6df7bd8d02529eb587a02716",
+      "size": 3464,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/OpenScholarlyResearchSkillTest.kt",
+      "sha": "a4f71ab8bbc4d60746a7a2dc098f4497806eca61",
+      "size": 2768,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ProfessionalSkillCatalogTest.kt",
+      "sha": "0fbe4b4cce8590c9955fed04f3b2c9eff018e776",
+      "size": 6361,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ProfessionalSkillRegistrarTest.kt",
+      "sha": "1f2052c256fb444c208e47451778dd2a0bc82fdd",
+      "size": 3866,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/QwenCloudProviderTest.kt",
+      "sha": "432d5e8c07db847167f021ff50301915290403ba",
+      "size": 874,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/ScreenVisionRoutingTest.kt",
+      "sha": "51bb9abf234c9ebfd2666d6a45bed39d4d8447b1",
+      "size": 5864,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/SkillInvocationParserTest.kt",
+      "sha": "700c3602791600e0cd4bcf981a2cf4361c0a05ed",
+      "size": 4297,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/TaskOrchestratorTest.kt",
+      "sha": "3bf72bfc1ba172cf0f319b096b12fe4938c46e8f",
+      "size": 2538,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/TopicIdeaParserTest.kt",
+      "sha": "d3e53f10555a0bfdd933769740018d6e8e2019c0",
+      "size": 1106,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/WorkflowCheckpointCodecTest.kt",
+      "sha": "ed8abfee451dbac2699441eb4ea145eb87de8189",
+      "size": 3605,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/WorkflowOrchestratorTest.kt",
+      "sha": "77ff0b2e9317d05246d48b88af19d006fdf9c275",
+      "size": 10491,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/WorkflowPlanParserTest.kt",
+      "sha": "56de8e5553f31a89c78ce7e373ee06a37d6c1eee",
+      "size": 3111,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/test/java/com/deadshot/ai/core/providers/LocalModelMemoryBudgetTest.kt",
+      "sha": "1f3d1f58dc3593a5be3186031b55cdb25931c2a4",
+      "size": 1088,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/build.gradle.kts",
+      "sha": "e102cf04d3b5cb5badebdececb43b2e7c2d1ac90",
+      "size": 254,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/gradle/wrapper/gradle-wrapper.properties",
+      "sha": "1a704683a00238cd4d05f55dd79bdc7614d90f4c",
+      "size": 252,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/settings.gradle.kts",
+      "sha": "7c1c78414d9b2d92f6a5306b511b5e5fdbde34a4",
+      "size": 460,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/bundle_model_assets.py",
+      "sha": "5ba993eb3478f9e98e02b8d29665f6291c39173c",
+      "size": 3286,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/bundle_offline_voice_assets.py",
+      "sha": "a2ba9f0f2af9ab45d9a4cd1eb999c9fd0a6be4a4",
+      "size": 8535,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/bundle_qwen_vision_projector.py",
+      "sha": "493b404a43b0dd8710ae3d166af4f39a84c83fd5",
+      "size": 6405,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/bundle_tts_assets.py",
+      "sha": "84ffbb76cf0e2c5c8cbe0ed3142be3dea3bafaf7",
+      "size": 7713,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/generate_deadshot_keywords.py",
+      "sha": "97635d6b36d605dbf8722a96e1a531110a410a21",
+      "size": 13910,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_android_manifest.py",
+      "sha": "20660992eb4197f9ec2075956f6999b9243ffd51",
+      "size": 4860,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_android_sdk_detection.py",
+      "sha": "4300516c9ce8827f642f93f56e0691e40784d0ad",
+      "size": 2627,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_apk_platform_assets.py",
+      "sha": "5cfb3e396edbcfcfce609bd977de7ce6d88491c4",
+      "size": 2562,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_audio_runtime_contract.py",
+      "sha": "bd593a64c1bd36e21b501793f75cb5d03821a6ec",
+      "size": 7577,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_bundle_qwen_vision_projector.py",
+      "sha": "4c3d003af58afd0b19f1e5c2892e9366b60e689c",
+      "size": 2229,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_generate_deadshot_keywords.py",
+      "sha": "936fa615ab060c8898fe1a08e8001971312e3fb4",
+      "size": 3032,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_qwen_vision_contract.py",
+      "sha": "2987c1c863f70160db3063a79aa2422b4564df7c",
+      "size": 4454,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_tts_asset_paths.py",
+      "sha": "9fdb446db602a75ed37102bb54ddec967d705d61",
+      "size": 795,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_visual_identity_assets.py",
+      "sha": "36f9e8edda2cd5e3376fbb9371027ef289cba5d0",
+      "size": 2546,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/universal_project.py",
+      "sha": "e72c434df270fb40a33ca0fce587b3ca93d64111",
+      "size": 23329,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/verify_apk.py",
+      "sha": "4f05f6c8913091c3a1db7aca075b02d5efbc0dc8",
+      "size": 13198,
+      "storage": "direct"
+    }
+  ]
+}
