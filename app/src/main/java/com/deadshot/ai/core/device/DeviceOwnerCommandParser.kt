@@ -43,8 +43,7 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.INSPECT_SCREEN to setOf(
             "deadshot inspect screen", "deadshot read current screen", "phone: inspect screen",
             "ডেডশট স্ক্রিন দেখো", "ডেডশট স্ক্রিনে কী আছে বলো", "ডেডশট বর্তমান স্ক্রিন পড়ো"
-        )
-,
+        ),
         DeviceOwnerCommand.OPEN_SETTINGS to setOf(
             "deadshot open settings", "phone: settings", "ডেডশট সেটিংস খোলো", "ডেডশট সেটিংস খুলে দাও"
         ),

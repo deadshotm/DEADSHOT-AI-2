@@ -1,10 +1,6 @@
 package com.deadshot.ai.core.audio
 
 import android.content.Context
-import android.content.Intent
-import android.content.ActivityNotFoundException
-import android.provider.MediaStore
-import android.provider.Settings
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ModelRequest
