@@ -55,6 +55,44 @@ class CreatorPreviewArtifactStoreTest {
         assertTrue(runCatching { store.load("preview-test", timelineHash) }.isFailure)
     }
 
+    @Test
+    fun finalExportReceiptIsEncryptedHashBoundAndListedForHistory() {
+        val root = temporary.newFolder("final-projects")
+        val projectId = "final-test01"
+        val renderDirectory = File(root, "$projectId/render")
+        assertTrue(renderDirectory.mkdirs())
+        val finalFile = File(renderDirectory, "final-documentary.mp4")
+        finalFile.writeBytes(ByteArray(4_096) { (it % 239).toByte() })
+        val timelineHash = "c".repeat(64)
+        val previewHash = "d".repeat(64)
+        val facts = CreatorVideoFacts(1_920, 1_080, 60_000, "video/avc", "audio/mp4a-latm", 48_000, 2, 30)
+        val store = CreatorPreviewArtifactStore(root, TestProtector(), CreatorVideoMediaProbe { facts })
+        val qa = CreatorIndependentMediaQaReceipt(
+            file = finalFile,
+            sha256 = sha256(finalFile),
+            passed = true,
+            checks = listOf("H.264 confirmed", "AAC confirmed", "2K dimensions confirmed"),
+            issues = emptyList()
+        )
+
+        val saved = store.saveFinal(projectId, timelineHash, previewHash, qa)
+        val loaded = store.loadFinal(projectId, timelineHash, previewHash)
+        assertNotNull(loaded)
+        assertEquals(saved.sha256, loaded!!.sha256)
+        assertEquals(finalFile.canonicalFile, loaded.file)
+        assertEquals(3, loaded.qaChecks.size)
+        assertEquals(1, store.listFinalExports(projectId).size)
+        assertNull(store.loadFinal(projectId, timelineHash, "e".repeat(64)))
+        assertTrue(runCatching {
+            store.saveFinal(
+                projectId,
+                timelineHash,
+                previewHash,
+                qa.copy(passed = false)
+            )
+        }.isFailure)
+    }
+
     private class TestProtector : CreatorProjectDataProtector {
         override fun encrypt(plaintext: ByteArray): ByteArray =
             plaintext.map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
