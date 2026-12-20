@@ -302,4 +302,23 @@ class CreatorTimelineContractTest {
         assertTrue(report.blockers.any { it.code == "CLIP_SUPPORTING_TEXT_TOO_LONG" })
     }
 
+    @Test
+    fun missingResearchClaimLinksAllowPreviewButHoldFinalExport() {
+        val base = validProject()
+        val unlinked = base.copy(
+            narrationBeats = base.narrationBeats.map { it.copy(claimIds = emptyList()) },
+            clips = base.clips.map { clip ->
+                if (clip.track.isVisual) clip.copy(claimIds = emptyList()) else clip
+            }
+        )
+        val report = CreatorTimelineValidator.validate(
+            unlinked,
+            trust.copy(verifiedClaimIds = emptySet())
+        )
+
+        assertTrue(report.blockers.toString(), report.mayRenderPreview)
+        assertFalse(report.warnings.toString(), report.mayRenderFinal)
+        assertTrue(report.warnings.any { it.code == "NARRATION_BEAT_EVIDENCE_NOT_LINKED" })
+    }
+
 }
