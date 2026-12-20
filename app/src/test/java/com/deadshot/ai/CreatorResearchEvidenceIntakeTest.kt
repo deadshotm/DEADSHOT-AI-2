@@ -3,13 +3,11 @@ package com.deadshot.ai
 import com.deadshot.ai.core.media.CreatorClaimReviewStatus
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.research.CreatorResearchEvidenceIntake
-import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 import com.deadshot.ai.core.research.PublicResearchReport
 import com.deadshot.ai.core.research.PublicResearchSource
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,7 +63,7 @@ class CreatorResearchEvidenceIntakeTest {
             assertEquals("2024", saved.publishedDate)
             assertEquals(EXCERPT, saved.supportingExcerpt)
             assertTrue(saved.claimId.startsWith("clm_"))
-            assertEquals(setOf(saved.claimId), ledger.verifiedClaimIds().let { emptySet<String>() + it })
+            assertTrue(ledger.verifiedClaimIds().isEmpty())
         } finally {
             root.deleteRecursively()
         }
