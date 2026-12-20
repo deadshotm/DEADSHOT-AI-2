@@ -76,7 +76,6 @@ import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
 import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
-import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.workflow.CreatorProjectRecord
@@ -1257,8 +1256,7 @@ fun ConversationHistoryScreen(
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val timelineStore = remember(context) { CreatorTimelineProjectStore(File(context.filesDir, "creator-media"), AndroidKeystoreCreatorProjectDataProtector()) }
-    val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore, timelineStore) }
+    val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
