@@ -417,6 +417,63 @@ class CreatorMediaEngineTest {
     }
 
     @Test
+    fun mixerCombinesMusicAmbienceAndSoundEffectsWithNarration() {
+        val narration = File(temporary.root, "layer-narration.wav")
+        val music = File(temporary.root, "layer-music.wav")
+        val ambience = File(temporary.root, "layer-ambience.wav")
+        val soundEffect = File(temporary.root, "layer-sfx.wav")
+        writePcm16Wav(narration, 8_000, 1, ShortArray(400) { 2_000 })
+        writePcm16Wav(music, 8_000, 1, ShortArray(800) { 5_000 })
+        writePcm16Wav(ambience, 8_000, 1, ShortArray(80) { 4_000 })
+        writePcm16Wav(soundEffect, 8_000, 1, ShortArray(40) { 6_000 })
+        val output = File(temporary.root, "layered-soundtrack.wav")
+
+        CreatorPcmAudioMixer().mixToWav(
+            tracks = listOf(
+                CreatorAudioMixTrack(narration, CreatorAudioRole.NARRATION),
+                CreatorAudioMixTrack(
+                    file = music,
+                    role = CreatorAudioRole.MUSIC,
+                    gain = 1f,
+                    fadeInFrames = 100
+                ),
+                CreatorAudioMixTrack(
+                    file = ambience,
+                    role = CreatorAudioRole.AMBIENCE,
+                    startFrame = 250,
+                    gain = 0.5f
+                ),
+                CreatorAudioMixTrack(
+                    file = soundEffect,
+                    role = CreatorAudioRole.SOUND_EFFECT,
+                    startFrame = 600,
+                    gain = 0.5f,
+                    fadeOutFrames = 20
+                )
+            ),
+            destination = output,
+            outputSampleRate = 8_000,
+            outputChannels = 1
+        )
+
+        CreatorPcmWavReader(output).use { mixed ->
+            assertEquals(800L, mixed.format.frameCount)
+            val underNarration = (mixed.sampleAt(250, 0) * 32767f).toInt()
+            val afterNarration = (mixed.sampleAt(450, 0) * 32767f).toInt()
+            val soundEffectStart = (mixed.sampleAt(620, 0) * 32767f).toInt()
+            val soundEffectFade = (mixed.sampleAt(630, 0) * 32767f).toInt()
+            assertTrue("Music must be ducked while narration is active and ambience remains audible: $underNarration",
+                underNarration in 5_200..5_600)
+            assertTrue("Music must return to full gain after narration: $afterNarration",
+                afterNarration in 4_800..5_200)
+            assertTrue("Offset SFX must mix at its timeline position: $soundEffectStart",
+                soundEffectStart in 7_700..8_300)
+            assertTrue("SFX fade-out must reduce its level: $soundEffectFade",
+                soundEffectFade in 6_200..6_800)
+        }
+    }
+
+    @Test
     fun mixerAppliesFadeInAndHonoursTimelineOffset() {
         val source = File(temporary.root, "narration.wav")
         writePcm16Wav(source, 8_000, 1, ShortArray(80) { 12_000 })
