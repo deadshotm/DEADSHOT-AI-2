@@ -122,7 +122,11 @@ class CreatorSoundDesignerSkill(
                     )
                 }
                 appendLine("Rights status: not self-certified; any external stem requires trusted provenance and licence review.")
-                append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
+                if (hasSoundtrack) {
+                    append("This is a peak-normalized project soundtrack master, not integrated loudness/LUFS mastering.")
+                } else {
+                    append("This is a peak-mastered narration stem, not LUFS mastering or a claim that the full cinematic soundtrack is complete.")
+                }
             }
         )
     } catch (cancelled: CancellationException) {

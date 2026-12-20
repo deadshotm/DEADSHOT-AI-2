@@ -201,6 +201,12 @@ fun CreatorTimelinePreviewScreen(
             soundtrackStoreReady = true
         } else {
             soundtrackStoreReady = false
+            // Never expose an older approved final as current when the audio mix cannot be authenticated.
+            soundtrackAssignments = emptyList()
+            approval = null
+            artifact = null
+            finalFile = null
+            reviewed = false
             errorMessage = loadedSoundtrack.exceptionOrNull()?.message
                 ?: "Could not load the saved soundtrack mix. Preview/export are locked until this data is reset."
         }
