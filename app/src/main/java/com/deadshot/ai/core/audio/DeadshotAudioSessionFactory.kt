@@ -415,6 +415,13 @@ class DeadshotAudioSessionFactory(
             modelConfig = wakeModel.config,
             keywordsFile = wakeModel.keywordsFile.absolutePath,
             onWakeWord = { phrase -> coordinator.onWakeWordDetected(phrase) },
+            onProcessingError = { error ->
+                AudioUiStateStore.error(
+                    "Wake Word recognition stopped after a native runtime error: " +
+                        (error.message ?: error.javaClass.simpleName) +
+                        ". Stop and restart Always-Ready listening after checking the audio model installation."
+                )
+            },
         )
         coordinator = AudioIntelligenceCoordinator(
             wakeWordProcessor = wakeProcessor,
