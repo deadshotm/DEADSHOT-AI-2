@@ -180,6 +180,36 @@ class DynamicMultiAgentOrchestratorTest {
         )
     }
 
+
+    @Test
+    fun failureSkipsOnlyDependentAgentAndKeepsIndependentBranchResult() = runBlocking {
+        val registry = SkillRegistry().apply {
+            register(skill("failing", SkillConcurrencyMode.PARALLEL_SAFE) {
+                Result.failure(IllegalStateException("source branch failed"))
+            })
+            register(skill("independent", SkillConcurrencyMode.PARALLEL_SAFE) {
+                delay(15)
+                Result.success("independent evidence collected")
+            })
+            register(skill("dependent", SkillConcurrencyMode.SERIAL_ONLY) {
+                Result.success("must never run after failed dependency")
+            })
+        }
+        val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+            .execute(
+                WorkflowPlan("failure-isolation01", "Failure isolation", listOf(
+                    WorkflowStepSpec("failed", "failing", "Fail"),
+                    WorkflowStepSpec("independent", "independent", "Independent"),
+                    WorkflowStepSpec("downstream", "dependent", "Depends on failure", listOf("failed"))
+                ))
+            )
+
+        assertEquals(WorkflowStatus.FAILED, result.status)
+        assertEquals(WorkflowStepStatus.FAILED, result.steps.single { it.stepId == "failed" }.status)
+        assertEquals(WorkflowStepStatus.SUCCEEDED, result.steps.single { it.stepId == "independent" }.status)
+        assertEquals(WorkflowStepStatus.SKIPPED, result.steps.single { it.stepId == "downstream" }.status)
+    }
+
     @Test
     fun descendantsWaitForAllDeclaredDependencies() = runBlocking {
         val finished = mutableSetOf<String>()
