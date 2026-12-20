@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 private val Obsidian = Color(0xFF07090D)
 private val Panel = Color(0xFF11151D)
 private val PanelRaised = Color(0xFF171C26)
-private val Crimson = Color(0xFF347CFF)
+private val Crimson = Color(0xFFD63B52)
 private val Silver = Color(0xFFE1E5EC)
 private val Muted = Color(0xFF929CAB)
 private val Line = Color(0xFF292F3A)
@@ -207,12 +207,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             }
                         },
                         modifier = Modifier.weight(1f).height(61.dp),
-                        color = if (selected) Color(0xFF071E43) else Color(0xFF050C1A),
-                        contentColor = if (selected) Color(0xFF55DFFF) else Color(0xFFCBD7EB),
+                        color = if (selected) Color(0xFF2A1019) else Color(0xFF050C1A),
+                        contentColor = if (selected) Color(0xFFFF7A8A) else Color(0xFFCBD7EB),
                         shape = RoundedCornerShape(13.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             if (selected) 1.5.dp else 0.8.dp,
-                            if (selected) Color(0xFF28D7FF) else Color(0xFF233B61)
+                            if (selected) Color(0xFFE65A70) else Color(0xFF45303A)
                         ),
                         shadowElevation = if (selected) 9.dp else 0.dp
                     ) {
