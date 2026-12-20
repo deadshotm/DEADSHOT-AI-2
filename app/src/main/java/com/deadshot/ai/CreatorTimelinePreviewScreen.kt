@@ -56,6 +56,7 @@ import com.deadshot.ai.core.media.CreatorPreviewApproval
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
+import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -83,6 +84,7 @@ private data class LoadedCreatorPreviewState(
     val project: CreatorTimelineProject?,
     val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
     val artifact: CreatorPreviewArtifact?,
+    val finalExport: CreatorFinalExportArtifact?,
     val approval: CreatorPreviewApproval?,
     val trust: CreatorTimelineTrustContext,
     val evidence: List<CreatorResearchEvidence>
@@ -149,6 +151,9 @@ fun CreatorTimelinePreviewScreen(
             val savedArtifact = saved?.let {
                 runCatching { previewArtifactStore.load(projectId, creatorTimelineSha256(it)) }.getOrNull()
             }
+            val savedFinal = savedArtifact?.let {
+                runCatching { previewArtifactStore.loadFinal(projectId, it.timelineSha256, it.sha256) }.getOrNull()
+            }
             val storedApproval = runCatching { approvalStore.load(projectId) }.getOrNull()
             val savedApproval = storedApproval?.takeIf {
                 savedArtifact != null &&
@@ -158,19 +163,21 @@ fun CreatorTimelinePreviewScreen(
             val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
             val evidence = evidenceLedger.listRecords()
             assetRecords = assetLibrary.listRecords()
-            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot, evidence)
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedFinal, savedApproval, trustSnapshot, evidence)
         }
         val narrationManifest = loaded.narration
         project = loaded.project
         narrationTracks = narrationManifest?.chunks.orEmpty()
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
+        finalFile = loaded.finalExport?.file
         approval = loaded.approval
         trust = loaded.trust
         evidenceRecords = loaded.evidence
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
+            loaded.finalExport != null -> "A saved final MP4 with independent QA is available for this exact timeline and preview."
             loaded.artifact != null -> "A saved editor-generated review preview is ready. Watch it before approving."
             else -> "Timeline and offline narration loaded. Generate a review preview."
         }
@@ -394,7 +401,11 @@ fun CreatorTimelinePreviewScreen(
                 if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
                     throw IllegalStateException("Could not create the final-render directory.")
                 }
-                val destination = File(outputDirectory, "final-documentary.mp4")
+                val timelineHash = creatorTimelineSha256(selected)
+                val destination = File(
+                    outputDirectory,
+                    "final-documentary-${timelineHash.take(12)}-${receipt.previewSha256.take(12)}.mp4"
+                )
                 val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
                 val verified = try {
                     verifiedExportCoordinator.exportAndInspect(
@@ -414,8 +425,16 @@ fun CreatorTimelinePreviewScreen(
                 } finally {
                     frameProvider.close()
                 }
-                finalFile = verified.export.file
-                stage = "Final MP4 passed independent media QA · ${verified.qa.checks.size} checks · SHA-256 ${verified.qa.sha256.take(16)}…"
+                val savedFinal = withContext(Dispatchers.IO) {
+                    previewArtifactStore.saveFinal(
+                        projectId = projectId,
+                        timelineSha256 = timelineHash,
+                        previewSha256 = receipt.previewSha256,
+                        qa = verified.qa
+                    )
+                }
+                finalFile = savedFinal.file
+                stage = "Final MP4 passed independent media QA · ${savedFinal.qaChecks.size} checks · SHA-256 ${savedFinal.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
                 stage = "Final render cancelled."
