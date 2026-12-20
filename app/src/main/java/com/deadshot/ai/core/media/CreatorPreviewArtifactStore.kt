@@ -80,6 +80,19 @@ class CreatorPreviewArtifactStore(
         return artifact.copy(file = artifact.file.canonicalFile)
     }
 
+    /**
+     * Revoke the current review preview metadata when audio mix assignments change.
+     * Old MP4 bytes remain as an unreferenced private artifact; they cannot be approved
+     * or loaded as the current preview until a fresh render is saved.
+     */
+    @Synchronized
+    fun invalidatePreview(projectId: String): Boolean {
+        val manifest = File(previewsDirectory(projectId), MANIFEST_FILE)
+        if (!manifest.exists()) return false
+        if (!manifest.delete()) throw IOException("Could not invalidate the stale preview artifact.")
+        return true
+    }
+
     @Synchronized
     fun load(projectId: String, expectedTimelineSha256: String): CreatorPreviewArtifact? {
         require(expectedTimelineSha256.matches(SHA256_PATTERN)) { "Expected timeline checksum is malformed." }

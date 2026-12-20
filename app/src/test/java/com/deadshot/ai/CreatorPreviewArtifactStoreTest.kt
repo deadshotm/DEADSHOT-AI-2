@@ -57,6 +57,22 @@ class CreatorPreviewArtifactStoreTest {
     }
 
     @Test
+    fun invalidatingPreviewPreventsStaleAudioMixPreviewFromBeingReloaded() {
+        val root = temporary.newFolder("invalidate-projects")
+        val manifest = File(root, "preview-approvals/invalidate01/previews/preview-manifest.dscp")
+        assertTrue(manifest.parentFile!!.mkdirs())
+        manifest.writeBytes(byteArrayOf(1, 2, 3))
+        val store = CreatorPreviewArtifactStore(root, TestProtector(), CreatorVideoMediaProbe {
+            CreatorVideoFacts(960, 540, 1_000, "video/avc", "audio/mp4a-latm", 48_000, 2, 30)
+        })
+
+        assertTrue(store.invalidatePreview("invalidate01"))
+        assertNull(store.load("invalidate01", "a".repeat(64)))
+        assertTrue(manifest.parentFile!!.isDirectory)
+        assertTrue(runCatching { store.invalidatePreview("../outside") }.isFailure)
+    }
+
+    @Test
     fun finalExportReceiptIsEncryptedHashBoundAndListedForHistory() {
         val root = temporary.newFolder("final-projects")
         val projectId = "final-test01"
