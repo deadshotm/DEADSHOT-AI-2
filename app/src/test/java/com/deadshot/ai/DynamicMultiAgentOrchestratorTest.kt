@@ -11,6 +11,7 @@ import com.deadshot.ai.core.skills.SkillConcurrencyMode
 import com.deadshot.ai.core.skills.SkillRegistry
 import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
+import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
@@ -57,10 +58,13 @@ class DynamicMultiAgentOrchestratorTest {
         val started = AtomicInteger(0)
         val bothStarted = CompletableDeferred<Unit>()
         val registry = SkillRegistry()
+        // The real runtime registers these stateless adapters only for profiles
+        // explicitly marked MODEL_ASSISTED_TEXT_ONLY. Keep the fail-closed
+        // SPECIFIED_ONLY preflight intact; this test must model the real runtime.
         val profiles = listOf(
             ProfessionalSkillCatalog.find("documentary_story_architect")!!,
             ProfessionalSkillCatalog.find("documentary_scriptwriter")!!
-        )
+        ).map { it.copy(readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY) }
         profiles.forEach { profile ->
             registry.register(
                 ModelAssistedSpecialistSkill(profile) {
