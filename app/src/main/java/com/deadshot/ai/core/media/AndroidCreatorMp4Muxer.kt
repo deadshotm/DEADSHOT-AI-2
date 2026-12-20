@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaExtractor
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -136,7 +137,7 @@ class AndroidCreatorMp4Muxer {
             info.offset = 0
             info.size = read
             info.presentationTimeUs = extractor.sampleTime
-            info.flags = extractor.sampleFlags
+            info.flags = mapExtractorSampleFlagsToCodecBufferFlags(extractor.sampleFlags)
             muxer.writeSampleData(destinationTrack, buffer, info)
             extractor.advance()
         }
@@ -147,4 +148,31 @@ class AndroidCreatorMp4Muxer {
         const val MAX_SAMPLE_BYTES = 8 * 1024 * 1024
         const val MIN_VALID_MP4_BYTES = 1_024L
     }
+}
+
+/**
+ * MediaExtractor and MediaCodec use different flag domains. Translate only the
+ * semantically equivalent flags instead of copying integer bits between APIs.
+ * Encrypted samples cannot be safely copied by this clear-content MP4 muxer.
+ */
+internal fun mapExtractorSampleFlagsToCodecBufferFlags(sampleFlags: Int): Int {
+    if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+        throw IOException("Encrypted media samples are not supported by the local MP4 preview muxer.")
+    }
+
+    val supportedExtractorFlags =
+        MediaExtractor.SAMPLE_FLAG_SYNC or MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME
+    val unsupportedFlags = sampleFlags and supportedExtractorFlags.inv()
+    if (unsupportedFlags != 0) {
+        throw IOException("MP4 sample contains unsupported extractor flags: 0x${unsupportedFlags.toString(16)}.")
+    }
+
+    var codecFlags = 0
+    if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+        codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+    }
+    if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+        codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+    }
+    return codecFlags
 }
