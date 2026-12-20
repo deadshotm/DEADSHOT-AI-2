@@ -46,12 +46,19 @@ class CreatorVideoEditorSkill(
             throw IllegalStateException("Could not create the app-private review preview directory.")
         }
         val destination = File(previewsDirectory, "review-preview.mp4")
-        val artifact = previewPipeline.renderPreview(
-            project = project,
-            trust = trust,
-            audioTracks = narration.chunks,
-            destination = destination
-        )
+        val assetLibrary = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "$projectId/assets"))
+        val assetFrameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+        val artifact = try {
+            previewPipeline.renderPreview(
+                project = project,
+                trust = trust,
+                audioTracks = narration.chunks,
+                destination = destination,
+                assetFrameProvider = assetFrameProvider
+            )
+        } finally {
+            assetFrameProvider.close()
+        }
         val saved = previewArtifactStore.save(artifact)
         Result.success(
             buildString {
@@ -63,7 +70,7 @@ class CreatorVideoEditorSkill(
                 appendLine("File bytes: ${saved.file.length()}")
                 appendLine("SHA-256: ${saved.sha256}")
                 appendLine("Timeline SHA-256: ${saved.timelineSha256}")
-                appendLine("Visual source: built-in procedural timeline scenes; no external footage is implied.")
+                appendLine("Visual source: hash-verified imported video assets where selected, plus built-in procedural scenes.")
                 appendLine("Audio source: verified narration WAV only; no music, ambience or SFX stems are attached yet.")
                 appendLine("Final export remains locked until the owner reviews this exact preview and all evidence/rights gates pass.")
                 append("Preview metadata is encrypted and can be reloaded by the Preview/Export screen.")
