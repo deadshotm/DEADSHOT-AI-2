@@ -16,8 +16,8 @@ This status describes the implementation present in the Creator Media Engine fea
 - `CreatorSoundDesignerSkill`: real local 48 kHz stereo narration-master WAV generation from the verified narration manifest. It does not claim a complete soundtrack when no licensed music, ambience or SFX stems are supplied.
 - `CreatorResearchEvidenceLedger` and `CreatorResearchEvidenceScreen`: durable per-project claim/source records with an owner-facing review screen. New records require bounded, credential-free HTTPS source URLs and supporting excerpts; only reviewed records with valid source metadata enter the trusted claim set.
 - `OpenScholarlyResearchRepository`: key-free Crossref and Europe PMC metadata search with bounded responses and provider errors. This is bibliographic discovery, not general-web verification or automatic proof that a claim is true.
-- Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Latest CI coverage must still be checked against the current PR head.
-- Added a PCM mixer cancellation regression test on 2026-12-20: cancellation during chunked WAV mixing must not publish a partial destination and must remove temporary `.part` output. The test is committed but has not been executed because GitHub Actions minutes are exhausted.
+- Unit tests cover the above contracts, timeline materialisation, preview/export behavior, sound-design output and evidence review gates. Android CI Run #43 passed unit tests and Debug APK assembly on 2026-12-20; Run #44 is validating a subsequent phone-launcher refactor.
+- Added a PCM mixer cancellation regression test on 2026-12-20: cancellation during chunked WAV mixing must not publish a partial destination and must remove temporary `.part` output. It is included in the successful Run #43 test/build workflow.
 
 ## Remaining integration work
 
@@ -26,7 +26,7 @@ This status describes the implementation present in the Creator Media Engine fea
 3. **Research mapping QA:** the owner can inspect and review source-backed claims, then map verified claim IDs to narration beats and their associated visual clips in the preview screen. Add focused mapping regression tests and validate the workflow with real project evidence.
 4. **Full soundtrack:** add trusted licensed music/ambience/SFX acquisition, provenance/licence checks, compressed-audio decode, stem balancing, noise processing and final loudness QA. The current Sound Designer mixes verified narration WAV chunks, peak-normalizes the resulting stereo 48 kHz PCM WAV to a configurable dBFS ceiling, then measures peak/RMS/clipped samples and records a SHA-256 digest. This is a narration stem, not LUFS mastering or a complete soundtrack.
 5. **Device acceptance:** verify codec availability, sustained 1080p/2K rendering, playback, thermal/battery behavior, cancellation and storage recovery on the Infinix HOT 11S / Android 11. CI compilation alone cannot establish this.
-6. **Release validation:** run the complete test/build workflow against the latest feature-branch commit and resolve every failure before treating the feature as ready.
+6. **Release validation:** Run #43 passed; Run #44 must complete after the latest refactor. Resolve all failures before treating the feature as ready. Physical device acceptance remains a separate gate.
 
 ## Honest limitations
 
@@ -35,4 +35,4 @@ This status describes the implementation present in the Creator Media Engine fea
 - Chart/map treatments remain placeholders until structured verified data is attached.
 - Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented. Peak mastering is sample-peak normalization only; integrated LUFS measurement and true-peak oversampling are not yet available.
 - The YouTube Data API adapter, Google Identity Android OAuth connection control, runtime channel-manager binding and encrypted publishing-job journal are implemented in the feature branch. The interactive channel dashboard, WorkManager orchestration, resumable upload-session recovery and real-account/device acceptance remain incomplete; see `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
-- No claim is made that the latest PR has passed CI or that the target-device APK has been accepted.
+- CI Run #43 passed; the subsequent Run #44 is pending. No claim is made that the target-device APK has been accepted.
