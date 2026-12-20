@@ -661,7 +661,7 @@ class CreatorMediaEngineTest {
         )
         val approval = CreatorYouTubePublishApproval(
             videoSha256 = "a".repeat(64),
-            metadataSha256 = "b".repeat(64),
+            metadataSha256 = metadata.sha256(),
             visibility = CreatorYouTubeVisibility.PRIVATE,
             approvedAtEpochMillis = 1234L,
             ownerConfirmed = true
@@ -670,7 +670,7 @@ class CreatorMediaEngineTest {
             videoPath = "/private/final.mp4",
             videoSha256 = "a".repeat(64),
             metadata = metadata,
-            metadataSha256 = "b".repeat(64),
+            metadataSha256 = metadata.sha256(),
             visibility = CreatorYouTubeVisibility.PRIVATE,
             approval = approval
         )
