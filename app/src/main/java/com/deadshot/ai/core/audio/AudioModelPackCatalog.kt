@@ -1,10 +1,12 @@
 package com.deadshot.ai.core.audio
 
 /**
- * Pinned model provenance for owner-triggered audio model installation.
+ * Pinned model provenance for audio packs installed into app-private storage.
  *
+ * CI bundles the wake-word, Whisper Tiny and Silero VAD model bytes into the APK;
+ * the installer still verifies their exact size and SHA-256 before exposing a path.
  * Do not change URLs or hashes without updating AUDIO_MODEL_PACKS_AND_VERIFICATION.md
- * and reviewing the upstream license/model card. These assets are never bundled in the APK.
+ * and reviewing the upstream licence/model card.
  */
 data class VerifiedAudioAsset(
     val fileName: String,
