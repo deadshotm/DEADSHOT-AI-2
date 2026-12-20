@@ -73,20 +73,22 @@ class OpenScholarlyResearchSkill(
                 ?: response.text.take(MAX_SYNTHESIS_CHARS)
             val records = intake?.records.orEmpty()
             val sourceManifest = report.asPromptContext(MAX_SOURCE_MANIFEST_CHARS)
+            val records = intake?.records.orEmpty()
             Result.success(
                 buildString {
-                    appendLine("[LIVE OPEN SCHOLARLY METADATA — NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION]")
-                    appendLine(summary.take(MAX_SYNTHESIS_CHARS))
-                    appendLine()
+                    // Keep the machine-readable claim ID line first: the workflow engine
+                    // passes at most 4,000 characters of each dependency to downstream skills.
                     appendLine("[PENDING EVIDENCE INTAKE]")
                     appendLine("Host-validated pending records saved: ${records.size}")
                     appendLine("Rejected model-proposed claims: ${intake?.rejectedClaims ?: 0}")
                     if (workflowId == null) appendLine("Evidence intake unavailable: a valid WORKFLOW project ID was not supplied.")
-                    if (records.isEmpty()) appendLine("No source-backed claim records were saved. Final export must remain on hold until evidence is added and owner-reviewed.")
                     appendLine("PENDING_EVIDENCE_CLAIM_IDS: ${records.joinToString(",") { it.claimId }}")
                     appendLine()
-                    appendLine("SOURCE METADATA MANIFEST:")
-                    append(sourceManifest)
+                    appendLine("[LIVE OPEN SCHOLARLY METADATA — NOT GENERAL-WEB OR INDEPENDENT FACT VERIFICATION]")
+                    appendLine(summary.take(MAX_SYNTHESIS_CHARS))
+                    appendLine()
+                    appendLine("SOURCE METADATA MANIFEST (compact; full source details are in the per-project evidence ledger):")
+                    append(sourceManifest.take(MAX_SOURCE_MANIFEST_CHARS))
                 }
             )
         } catch (cancelled: CancellationException) {
@@ -108,8 +110,8 @@ class OpenScholarlyResearchSkill(
     companion object {
         private const val MAX_QUERY_CHARS = 180
         private const val MAX_PROMPT_CHARS = 18_000
-        private const val MAX_SYNTHESIS_CHARS = 12_000
-        private const val MAX_SOURCE_MANIFEST_CHARS = 6_000
+        private const val MAX_SYNTHESIS_CHARS = 1_800
+        private const val MAX_SOURCE_MANIFEST_CHARS = 1_200
         private val OWNER_TOPIC = Regex("OWNER-SELECTED TOPIC:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val RESEARCH_QUERY = Regex("RESEARCH QUERY:\\s*([^\\r\\n]+)", RegexOption.IGNORE_CASE)
         private val WORKFLOW_ID = Regex("(?im)^WORKFLOW:\\s*([A-Za-z0-9._-]{4,64})\\s*$")
