@@ -109,8 +109,7 @@ def bundle(app_module: Path) -> dict:
         raise RuntimeError("The Qwen text Master Brain must be bundled before adding its vision projector.")
     destination = model_assets / PROJECTOR_FILE
     result = download_projector(destination)
-    manifest["total_size_bytes"] = int(manifest.get("total_size_bytes", 0)) + result["size_bytes"]
-    # Keep the general file index authoritative for runtime materialization.
+    # Keep the general file index authoritative and make repeated runs idempotent.
     files = manifest.setdefault("files", [])
     files[:] = [item for item in files if item.get("path") != PROJECTOR_FILE]
     files.append({
@@ -118,6 +117,7 @@ def bundle(app_module: Path) -> dict:
         "size_bytes": result["size_bytes"],
         "sha256": result["sha256"],
     })
+    manifest["total_size_bytes"] = sum(int(item["size_bytes"]) for item in files)
     models = manifest.get("models", [])
     if len(models) != 1 or models[0].get("id") != "qwen35":
         raise RuntimeError("The offline APK must declare exactly one Qwen3.5 Master Brain model.")
