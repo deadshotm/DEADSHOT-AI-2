@@ -31,7 +31,7 @@ class SherpaSileroVadProcessor(
                 minSilenceDuration = 0.35f,
                 minSpeechDuration = 0.25f,
                 windowSize = 512,
-                maxSpeechDuration = 15.0f,
+                maxSpeechDuration = 14.5f, // Keep a frame-sized margin under Whisper's 15-second hard input limit.
             ),
             sampleRate = SAMPLE_RATE,
             numThreads = 1,
