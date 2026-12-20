@@ -1,11 +1,16 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
 import com.deadshot.ai.core.skills.SkillConcurrencyMode
 import com.deadshot.ai.core.skills.SkillRegistry
+import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
+import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.workflow.WorkflowOrchestrator
 import com.deadshot.ai.core.workflow.WorkflowPlan
 import com.deadshot.ai.core.workflow.WorkflowStatus
@@ -42,6 +47,44 @@ class DynamicMultiAgentOrchestratorTest {
         )
 
         assertEquals(WorkflowStatus.COMPLETED, result.status)
+        assertEquals(2, started.get())
+        assertTrue(result.steps.all { it.status == WorkflowStepStatus.SUCCEEDED })
+    }
+
+
+    @Test
+    fun realStatelessSpecialistAdaptersRunAsSeparateConcurrentAgents() = runBlocking {
+        val started = AtomicInteger(0)
+        val bothStarted = CompletableDeferred<Unit>()
+        val registry = SkillRegistry()
+        val profiles = listOf(
+            ProfessionalSkillCatalog.find("documentary_story_architect")!!,
+            ProfessionalSkillCatalog.find("documentary_scriptwriter")!!
+        )
+        profiles.forEach { profile ->
+            registry.register(
+                ModelAssistedSpecialistSkill(profile) {
+                    if (started.incrementAndGet() == 2) bothStarted.complete(Unit)
+                    val overlapped = withTimeoutOrNull(750) { bothStarted.await(); true } ?: false
+                    if (!overlapped) {
+                        Result.failure(IllegalStateException("Text specialist agents did not overlap."))
+                    } else {
+                        Result.success(ModelResponse("Provisional text output.", "test-provider"))
+                    }
+                }
+            )
+        }
+
+        val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, profiles)
+            .execute(
+                WorkflowPlan("real-agent-test", "Real specialist overlap", listOf(
+                    WorkflowStepSpec("story", "documentary_story_architect", "Build a story outline"),
+                    WorkflowStepSpec("script", "documentary_scriptwriter", "Draft provisional narration")
+                )),
+                sensitivity = DataSensitivity.PUBLIC
+            )
+
+        assertEquals(WorkflowStatus.COMPLETED_WITH_TEXT_ONLY_STEPS, result.status)
         assertEquals(2, started.get())
         assertTrue(result.steps.all { it.status == WorkflowStepStatus.SUCCEEDED })
     }
