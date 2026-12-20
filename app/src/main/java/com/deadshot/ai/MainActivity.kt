@@ -994,6 +994,12 @@ private fun SecurityScreen(
         val bundledTtsModels = remember(runtime.ttsAssets) { runtime.ttsAssets.models() }
         val tinySwaraInfo = bundledTtsModels.firstOrNull { it.id == "tiny-swara" }
         val mithiTinyInfo = bundledTtsModels.firstOrNull { it.id == "mithi-tiny" }
+        val tinySwaraRuntimeLabel = if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) {
+            "ASSET MANIFEST PRESENT · NATIVE ADAPTER NOT ACTIVE"
+        } else "ASSET MANIFEST NOT AVAILABLE"
+        val mithiTinyRuntimeLabel = if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) {
+            "ASSET MANIFEST PRESENT · ANDROID ADAPTER NOT ACTIVE"
+        } else "ASSET MANIFEST NOT AVAILABLE"
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(16.dp),
@@ -1005,13 +1011,11 @@ private fun SecurityScreen(
             ) {
                 Text("BUNDLED NARRATION MODELS · RUNTIME STATUS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "TINY-SWARA · Bengali BF/BM · " +
-                        if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSET MANIFEST PRESENT · NATIVE ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                    "TINY-SWARA · Bengali BF/BM · $tinySwaraRuntimeLabel",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Text(
-                    "MITHI TINY · 11 languages · " +
-                        if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSET MANIFEST PRESENT · ANDROID ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                    "MITHI TINY · 11 languages · $mithiTinyRuntimeLabel",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Text(
