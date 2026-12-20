@@ -24,7 +24,8 @@ permissions:
 
 concurrency:
   group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Keep an active validation run; queue the newest branch revision instead of cancelling it.
+  cancel-in-progress: false
 
 jobs:
   validate-and-build:
