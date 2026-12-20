@@ -29,14 +29,17 @@ class ProfessionalSkillCatalogTest {
     @Test
     fun runtimeProfilesDistinguishTheNarrowLiveResearchConnectorFromTextOnlyRoles() {
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
-        assertEquals(15, profiles.size)
+        assertEquals(16, profiles.size)
         val research = profiles.single { it.id == "research_verification" }
         val voice = profiles.single { it.id == "voice_director" }
+        val timeline = profiles.single { it.id == "creator_timeline_materializer" }
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, research.readiness)
         assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, voice.readiness)
-        assertEquals(13, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
-        assertTrue(profiles.filterNot { it.id in setOf("research_verification", "voice_director") }
-            .all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertEquals(SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED, timeline.readiness)
+        assertEquals(12, profiles.count { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
+        assertTrue(profiles.filterNot {
+            it.id in setOf("research_verification", "voice_director", "creator_timeline_materializer", "professional_video_editor")
+        }.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
     }
 
     @Test
