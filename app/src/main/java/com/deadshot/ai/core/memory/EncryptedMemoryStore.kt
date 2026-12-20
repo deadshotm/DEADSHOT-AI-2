@@ -33,6 +33,10 @@ class EncryptedMemoryStore(
         require(text.isNotBlank()) { "Memory text cannot be blank." }
         val entry = MemoryEntry(UUID.randomUUID().toString(), text.trim(), nowEpochMs, category.trim().ifBlank { "general" })
         val entries = readAll().toMutableList()
+        require(entries.size < MAX_MEMORY_ENTRIES) { "Memory storage is full; export or delete older entries." }
+        require(entries.sumOf { it.text.length } + entry.text.length <= MAX_MEMORY_CHARS) {
+            "Memory storage reached its text limit; export or delete older entries."
+        }
         entries.add(entry)
         persist(entries)
         return entry
@@ -50,6 +54,33 @@ class EncryptedMemoryStore(
         val removed = entries.removeAll { it.id == id }
         if (removed) persist(entries)
         return removed
+    }
+
+    /** Exports a portable AES-GCM encrypted backup protected by the owner's passphrase. */
+    @Synchronized
+    fun exportEncryptedBackup(passphrase: CharArray): String =
+        MemoryBackupCodec.encode(readAll(), passphrase)
+
+    /** Validates and decrypts the whole backup before atomically replacing or merging local memory. */
+    @Synchronized
+    fun restoreEncryptedBackup(
+        encoded: String,
+        passphrase: CharArray,
+        replaceExisting: Boolean = false
+    ): Int {
+        val imported = MemoryBackupCodec.decode(encoded, passphrase)
+        val merged = if (replaceExisting) imported else {
+            val byId = LinkedHashMap<String, MemoryEntry>()
+            readAll().forEach { byId[it.id] = it }
+            imported.forEach { byId.putIfAbsent(it.id, it) }
+            byId.values.toList()
+        }
+        require(merged.size <= MAX_MEMORY_ENTRIES) { "Restored memory would exceed the entry limit." }
+        require(merged.sumOf { it.text.length } <= MAX_MEMORY_CHARS) {
+            "Restored memory would exceed the storage limit."
+        }
+        persist(merged)
+        return imported.size
     }
 
     @Synchronized
@@ -99,5 +130,7 @@ class EncryptedMemoryStore(
 
     private companion object {
         const val KEY_PAYLOAD = "encrypted_payload"
+        const val MAX_MEMORY_ENTRIES = 500
+        const val MAX_MEMORY_CHARS = 1_000_000
     }
 }

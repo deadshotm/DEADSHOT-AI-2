@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
 import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
@@ -73,7 +74,8 @@ class DeadshotRuntime(context: Context) {
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
-    val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    val taskJournal = EncryptedTaskExecutionJournal(context.applicationContext)
+    val taskOrchestrator = TaskOrchestrator(skillRegistry, taskJournal)
     /** Qwen3.5-2B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
@@ -114,7 +116,8 @@ class DeadshotRuntime(context: Context) {
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
         modelRouter = ModelRouter(initialProviders()),
-        professionalSkillProfiles = professionalSkillProfiles
+        professionalSkillProfiles = professionalSkillProfiles,
+        taskJournal = taskJournal
     )
 
     init {

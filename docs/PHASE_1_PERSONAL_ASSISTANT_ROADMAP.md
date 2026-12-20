@@ -1,6 +1,6 @@
 # DEADSHOT AI — Phase 1: Personal AI Assistant / Jarvis Foundation
 
-**Status:** Active implementation phase  
+**Status:** Consolidated implementation candidate — awaiting CI and target-device acceptance  
 **Target device:** Infinix HOT 11S (X6812), Android 11, 6 GB RAM, 128 GB storage, no root  
 **Release rule:** No capability is marked ready until its real engine, permission state, health check and representative end-to-end test pass.
 
@@ -61,3 +61,17 @@ Stabilize the single-APK personal assistant before expanding the Content Creatio
 - Vision and other high-memory components load on demand and release resources afterward.
 - Preserve Content Studio implementation; do not delete or rewrite it during Phase 1.
 - APK build success alone is not proof of device readiness.
+
+
+## Consolidated implementation candidate (source-level status)
+
+- **General Jarvis task journal:** Added a bounded (50-entry), Android-Keystore AES-GCM encrypted journal to the shared TaskOrchestrator path. A RUNNING record is written before a skill executes; if that write fails, execution is blocked. A task left RUNNING after process death is marked for owner review and is never automatically replayed. Sensitive-action approval remains enforced by ActionRiskPolicy.
+- **Memory portability:** Added a passphrase-protected portable backup format using PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM. Restore validates the full payload before merging/replacing local encrypted memory. Plaintext export is not provided. The owner must retain the passphrase; it cannot be recovered by the app.
+- **Narration truth-in-advertising:** Current narration uses an installed Android offline TTS voice and locks the selected narrator per channel. Bengali/English availability depends on the device's installed offline voices. Bundled Tiny-Swara/Mithi files remain integrity-checked assets only; they are not an active inference engine and must not be advertised as usable voices.
+- **Existing Creator history:** Project-scoped workflow checkpoint/history remains separate from the new general Jarvis task journal; neither should be confused with the other.
+- **No-root device control and screen understanding:** Existing exact command allowlist and explicit owner-requested screen paths remain bounded by Android permissions and secure-window restrictions. This is not universal app control.
+- **Automated checks added:** Unit coverage for task journal execution boundaries and encrypted memory backup round-trip, wrong passphrase, and invalid inputs.
+
+## Acceptance still required
+
+CI can validate compilation, unit tests, lint and APK packaging. It cannot prove microphone/wake-word behavior, installed Bengali/English voice availability, accessibility actions, MediaProjection consent, OEM background survival, thermal throttling, or 6 GB RAM stability. These remain mandatory manual tests on the Infinix HOT 11S before Phase 2 is authorized.

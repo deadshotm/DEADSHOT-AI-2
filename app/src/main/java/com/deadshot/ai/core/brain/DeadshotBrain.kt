@@ -10,10 +10,10 @@ import kotlinx.coroutines.CancellationException
 class DeadshotBrain(
     val skillRegistry: SkillRegistry = SkillRegistry(),
     val modelRouter: ModelRouter = ModelRouter(),
-    val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all()
+    val professionalSkillProfiles: List<ProfessionalSkillProfile> = ProfessionalSkillCatalog.all(),
+    taskJournal: TaskExecutionJournal? = null
 ) {
-    val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry)
-    /** Plans and sequences registered backend skills; missing adapters fail closed. */
+    val taskOrchestrator: TaskOrchestrator = TaskOrchestrator(skillRegistry, taskJournal)
     val workflowOrchestrator = WorkflowOrchestrator(
         taskOrchestrator = taskOrchestrator,
         skillRegistry = skillRegistry,
@@ -31,10 +31,6 @@ class DeadshotBrain(
         )
     }
 
-    /**
-     * Tries eligible providers in preference order. Fallback may use only providers already
-     * permitted by the request's sensitivity policy.
-     */
     suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         val candidates = modelRouter.candidates(request)
         if (candidates.isEmpty()) {
@@ -43,15 +39,12 @@ class DeadshotBrain(
                 unavailable?.reason ?: "No provider is permitted to process this request."
             ))
         }
-
         var lastFailure: Exception? = null
         for (provider in candidates) {
             try {
                 val response = provider.generate(request).getOrThrow()
                 require(response.text.isNotBlank()) { "The model returned an empty response." }
-                require(response.providerId == provider.id) {
-                    "The model provider returned an unexpected provider identity."
-                }
+                require(response.providerId == provider.id) { "The model provider returned an unexpected provider identity." }
                 return Result.success(response)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -60,7 +53,7 @@ class DeadshotBrain(
             }
         }
         return Result.failure(IllegalStateException(
-            "All eligible AI providers failed: ${candidates.joinToString { it.id }}.",
+            "All eligible AI providers failed: \${candidates.joinToString { it.id }}.",
             lastFailure
         ))
     }
