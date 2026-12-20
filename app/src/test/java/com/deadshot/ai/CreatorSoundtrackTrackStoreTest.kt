@@ -89,6 +89,13 @@ class CreatorSoundtrackTrackStoreTest {
     }
 
     @Test
+    fun soundtrackRolesMapToTheExpectedMixerChannels() {
+        assertEquals(com.deadshot.ai.core.media.CreatorAudioRole.MUSIC, CreatorSoundtrackRole.MUSIC.toAudioRole())
+        assertEquals(com.deadshot.ai.core.media.CreatorAudioRole.AMBIENCE, CreatorSoundtrackRole.AMBIENCE.toAudioRole())
+        assertEquals(com.deadshot.ai.core.media.CreatorAudioRole.SOUND_EFFECT, CreatorSoundtrackRole.SOUND_EFFECT.toAudioRole())
+    }
+
+    @Test
     fun rejectsUnsafeProjectIdsAndCorruptedEncryptedRecords() {
         val root = temporary.newFolder("projects")
         val store = CreatorSoundtrackTrackStore(root, TestProtector())

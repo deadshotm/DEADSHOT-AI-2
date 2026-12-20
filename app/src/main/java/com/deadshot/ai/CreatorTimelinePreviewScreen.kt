@@ -144,7 +144,7 @@ fun CreatorTimelinePreviewScreen(
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var soundtrackAssignments by remember(projectId) { mutableStateOf<List<CreatorSoundtrackAssignment>>(emptyList()) }
     var soundtrackRole by remember(projectId) { mutableStateOf(CreatorSoundtrackRole.MUSIC) }
-    var soundtrackGainText by remember(projectId) { mutableStateOf("0.28") }
+    var soundtrackGainText by remember(projectId) { mutableStateOf("0.8") }
     var soundtrackStartSecondsText by remember(projectId) { mutableStateOf("0") }
     var soundtrackFadeInSecondsText by remember(projectId) { mutableStateOf("2") }
     var soundtrackFadeOutSecondsText by remember(projectId) { mutableStateOf("2") }
@@ -218,6 +218,7 @@ fun CreatorTimelinePreviewScreen(
     val validator = remember(projectValue) {
         projectValue?.let { com.deadshot.ai.core.media.CreatorTimelineValidator.validate(it, trust) }
     }
+    val visualAssetRecords = assetRecords.filter { it.mimeType in setOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm") }
     val soundtrackRightsReady = soundtrackAssignments.all { assignment ->
         assetRecords.firstOrNull { it.id == assignment.assetId }?.let { asset ->
             asset.mimeType == "audio/wav" &&
@@ -656,9 +657,9 @@ fun CreatorTimelinePreviewScreen(
                 warning = false
             )
             StatusPanel(
-                title = "TRUSTED VISUAL ASSETS · ${assetRecords.size}",
-                body = if (assetRecords.isEmpty()) "No described video footage has been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
-                warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
+                title = "TRUSTED VISUAL ASSETS · ${visualAssetRecords.size}",
+                body = if (visualAssetRecords.isEmpty()) "No described video footage has been imported into this project's private asset library." else visualAssetRecords.joinToString("\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
+                warning = visualAssetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
             )
             OutlinedTextField(
                 value = assetDescriptionText,
@@ -695,7 +696,7 @@ fun CreatorTimelinePreviewScreen(
                 body = if (soundtrackAssignments.isEmpty()) {
                     "No music, ambience or sound effects assigned. Add licensed WAV files to create a layered documentary soundtrack."
                 } else {
-                    soundtrackAssignments.joinToString("\\n") { item ->
+                    soundtrackAssignments.joinToString("\n") { item ->
                         val asset = assetRecords.firstOrNull { it.id == item.assetId }
                         "${item.role} · ${item.assetId} · gain ${item.gain} · ${item.startMillis} ms · ${asset?.rights ?: "ASSET MISSING"}"
                     }
@@ -718,6 +719,7 @@ fun CreatorTimelinePreviewScreen(
                 CreatorSoundtrackRole.values().forEach { role ->
                     OutlinedButton(
                         onClick = { soundtrackRole = role },
+                        modifier = Modifier.weight(1f),
                         enabled = !busy
                     ) {
                         Text(if (soundtrackRole == role) "✓ ${role.name}" else role.name)
@@ -727,7 +729,7 @@ fun CreatorTimelinePreviewScreen(
             OutlinedTextField(
                 value = soundtrackGainText,
                 onValueChange = { soundtrackGainText = it },
-                label = { Text("Track gain (0–4; music default 0.28)") },
+                label = { Text("Track gain (0–4; music is automatically ducked during narration)") },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy
             )
