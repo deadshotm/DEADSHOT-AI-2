@@ -11,7 +11,8 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - The reconstructed Android project has been restored to the repository root. Root source restoration passed.
 - The Motion Studio/channel-memory source branch (PR32 candidate) is integrated into the root project, excluding its workflow replacement so the audited CI pipeline remains in control.
 - The preview-gate correction from PR31 is applied: unresolved evidence and rights can be shown in owner-review previews, but continue to block final export.
-- The current root-project Android CI run is in progress. No successful APK build or target-device acceptance is claimed yet.
+- Android CI Run #43 passed on 2026-12-20 after the safe app-launch dispatcher fix: unit tests, Debug APK assembly, APK payload/hash verification and artifact upload all succeeded. Run #44 is validating a follow-up refactor that reuses the shared safe app launcher.
+- The verified output is a **Debug APK**, not a production-signed release. Physical Android 11 target-device acceptance remains outstanding.
 - See [PR_BRANCH_AUDIT.md](docs/PR_BRANCH_AUDIT.md) for branch selection, exclusions and remaining defects.
 
 ## Implemented source paths (not yet build-verified)
@@ -37,7 +38,7 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 
 ## Known work still required
 
-- Complete the current unit-test/APK build and fix every verified compile or test failure.
+- Re-run unit tests and APK payload verification after every integration change; Run #43 passed and Run #44 is pending.
 - Complete real sound design beyond narration mixing/peak normalization, including licensed music, ambience and SFX.
 - Build three independent Shorts projects and connect them to the documentary delivery package.
 - Generate and validate the metadata/references TXT and three or five thumbnail options; create the exact final ZIP.
@@ -54,4 +55,4 @@ DEADSHOT AI is being reconstructed and rewritten from the original repository wi
 - `migration/restore_snapshot.py`: verified source restoration.
 - `docs/`: audits, architecture decisions and implementation notes.
 
-**Status:** reconstruction and integration in progress. No production APK, full autonomous video engine or device acceptance is claimed yet.
+**Status:** repository reconstruction and substantial engine integration are present; CI has produced verified Debug APK artifacts. A production-signed release, complete autonomous video engine and target-device acceptance are not yet claimed.
