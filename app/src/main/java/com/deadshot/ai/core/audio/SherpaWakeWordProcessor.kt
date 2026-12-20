@@ -14,15 +14,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Native decoding runs on a dedicated serial worker. AudioRecord only copies a
  * frame into a small bounded queue, so a slower handset cannot block microphone
  * capture. If the worker falls behind, the queue reports a discontinuity and the
- * decoder is reset before consuming the next frame.
+ * decoder is reset before consuming the next frame. A native runtime fault is
+ * surfaced and stops this adapter instead of silently listening forever.
  */
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
     keywordsFile: String,
     private val threshold: Float = 0.25f,
     private val onWakeWord: (String) -> Unit,
+    private val onProcessingError: (Throwable) -> Unit = {},
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
+    private val failed = AtomicBoolean(false)
     private val spotter = KeywordSpotter(
         config = KeywordSpotterConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -39,10 +42,7 @@ class SherpaWakeWordProcessor(
     private val dispatcher = BoundedAudioFrameDispatcher(
         maxQueuedFrames = MAX_QUEUED_FRAMES,
         processFrame = ::processFrame,
-        onProcessingError = {
-            // A native decode error invalidates the accumulated stream state.
-            if (!closed.get()) runCatching { spotter.reset(stream) }
-        },
+        onProcessingError = ::reportProcessingError,
         onClose = {
             runCatching { stream.release() }
             runCatching { spotter.release() }
@@ -50,16 +50,16 @@ class SherpaWakeWordProcessor(
     )
 
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        if (closed.get() || failed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
         dispatcher.submit(samples)
     }
 
     private fun processFrame(samples: FloatArray, discontinuity: Boolean) {
-        if (closed.get()) return
+        if (closed.get() || failed.get()) return
         if (discontinuity) spotter.reset(stream)
-        stream.acceptWaveform(samples, SAMPLE_RATE)
 
-        while (!closed.get() && spotter.isReady(stream)) {
+        stream.acceptWaveform(samples, SAMPLE_RATE)
+        while (!closed.get() && !failed.get() && spotter.isReady(stream)) {
             spotter.decode(stream)
             val result = spotter.getResult(stream)
             // This spotter is configured with exactly one verified BPE keyword.
@@ -72,6 +72,12 @@ class SherpaWakeWordProcessor(
                 break
             }
         }
+    }
+
+    private fun reportProcessingError(error: Throwable) {
+        if (closed.get() || !failed.compareAndSet(false, true)) return
+        dispatcher.clearPendingFrames()
+        runCatching { onProcessingError(error) }
     }
 
     override fun close() {
