@@ -132,6 +132,7 @@ fun CreatorTimelinePreviewScreen(
     var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
+    var assetDescriptionText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
@@ -266,12 +267,13 @@ fun CreatorTimelinePreviewScreen(
                             assetLibrary.importAsset(
                                 source = temporary,
                                 id = "asset-${System.currentTimeMillis()}",
-                                sourceReference = uri.toString()
+                                sourceReference = "${assetDescriptionText.trim()} | selected source URI: $uri"
                             )
                         } finally { temporary.delete() }
                     }
                     assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
-                    stage = "Imported ${imported.id}. Rights remain UNREVIEWED until you provide license evidence."
+                    assetDescriptionText = ""
+                    stage = "Imported ${imported.id}. AI matching uses your description; rights remain UNREVIEWED until you provide license evidence."
                 } catch (failure: Exception) {
                     errorMessage = failure.message ?: "Asset import failed."
                 } finally { busy = false }
@@ -470,8 +472,20 @@ fun CreatorTimelinePreviewScreen(
                 body = if (assetRecords.isEmpty()) "No images or video have been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB" },
                 warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
             )
-            OutlinedButton(onClick = { assetPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("IMPORT IMAGE / VIDEO ASSET")
+            OutlinedTextField(
+                value = assetDescriptionText,
+                onValueChange = { assetDescriptionText = it },
+                label = { Text("What does this video show? Add source/provenance details") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy,
+                supportingText = { Text("This description helps the scene planner match the right footage. Do not enter passwords or private data.") }
+            )
+            OutlinedButton(
+                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm")) },
+                enabled = !busy && assetDescriptionText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("IMPORT DESCRIBED VIDEO ASSET")
             }
             if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
                 OutlinedTextField(
