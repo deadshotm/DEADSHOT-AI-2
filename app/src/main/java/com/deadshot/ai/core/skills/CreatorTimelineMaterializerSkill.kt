@@ -81,6 +81,7 @@ class CreatorTimelineMaterializerSkill(
         }
 
         val storyboard = dependencyOutput(task.instruction, "storyboard")
+            .ifBlank { dependencyOutput(task.instruction, "visuals") }
         val motion = dependencyOutput(task.instruction, "motion")
         val research = dependencyOutput(task.instruction, "research")
         val pendingClaimIds = pendingClaimIds(research)
