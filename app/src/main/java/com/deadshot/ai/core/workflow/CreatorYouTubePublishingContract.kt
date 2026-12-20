@@ -92,6 +92,11 @@ object CreatorYouTubePublishGate {
         if (request.videoSha256.isBlank()) add("Video SHA-256 is missing.")
         addAll(request.metadata.validate())
         if (request.metadataSha256.isBlank()) add("Metadata SHA-256 is missing.")
+        if (request.metadataSha256.isNotBlank() &&
+            !request.metadataSha256.equals(request.metadata.sha256(), ignoreCase = true)
+        ) {
+            add("Metadata SHA-256 does not match the exact metadata payload.")
+        }
         if (!request.approval.matches(request.videoSha256, request.metadataSha256, request.visibility)) {
             add("A fresh owner approval for this exact video, metadata and visibility is required.")
         }
