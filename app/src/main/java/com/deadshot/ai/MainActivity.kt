@@ -174,9 +174,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     }
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
-        Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Projects", "history", "▤"),
+        Triple("Create", "studio", "✦"),
+        Triple("Settings", "security", "⚙")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
@@ -207,12 +207,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             }
                         },
                         modifier = Modifier.weight(1f).height(64.dp),
-                        color = if (selected) Color(0xFF2A1019) else Color(0xFF050C1A),
-                        contentColor = if (selected) Color(0xFFFF7A8A) else Color(0xFFCBD7EB),
+                        color = if (selected) Color(0xFF0B2A48) else Color(0xFF050C1A),
+                        contentColor = if (selected) Color(0xFF45D9FF) else Color(0xFFCBD7EB),
                         shape = RoundedCornerShape(13.dp),
                         border = androidx.compose.foundation.BorderStroke(
                             if (selected) 1.5.dp else 0.8.dp,
-                            if (selected) Color(0xFFE65A70) else Color(0xFF45303A)
+                            if (selected) Color(0xFF45D9FF) else Color(0xFF243B58)
                         ),
                         shadowElevation = if (selected) 9.dp else 0.dp
                     ) {
