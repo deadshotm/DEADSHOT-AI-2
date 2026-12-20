@@ -370,7 +370,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
         }
         requireAsset("models/$QWEN_FILE_NAME")
         requireAsset(QWEN_VISION_PROJECTOR_ASSET)
-        val model = downloadQwen35MasterBrainBundle()
+        // Keep the projector inside the APK until the first explicit vision request.
+        // Startup materializes and loads only the text Master Brain.
+        val model = downloadQwen35()
         if (!isQwen35Loaded) loadSelectedModel()
         return model
     }
@@ -601,13 +603,16 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     /** Copies one bounded JPEG to cache for libmtmd and always removes it afterwards. */
     suspend fun analyzeImageBytes(bytes: ByteArray, prompt: String, maxTokens: Int = 256): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             require(bytes.isNotEmpty() && bytes.size <= MAX_SCREEN_IMAGE_BYTES) {
                 "Screen image is empty or exceeds the 2 MiB local-vision limit."
             }
             require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARACTERS) {
                 "Image prompt must contain 1 to 6,000 characters."
             }
+            // Extract the APK-bundled projector only on the first explicit vision request.
+            if (!isQwen35VisionInstalled) installBundledQwen35VisionProjector()
+            engineMutex.withLock {
             val temporary = File.createTempFile("deadshot-qwen-vision-", ".jpg", appContext.cacheDir)
             var projectorLoaded = false
             try {
@@ -632,7 +637,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
                     initializedProjectorPath = null
                 }
             }
-        } }
+            }
+        }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {
