@@ -112,11 +112,31 @@ class DeadshotAudioCaptureService : Service() {
         }
     }
 
-    private fun releaseRecorderLease(expected: AudioRecordOwnership.Lease? = null) {
+    @Synchronized private fun releaseRecorderLease(expected: AudioRecordOwnership.Lease? = null) {
+        // A live capture thread owns the recorder until its finally block releases it.
+        // Never free that lease merely because a rapid Stop/Start tried to reacquire.
+        if (captureThread != null) return
+        val unownedRecorder = recorder
+        recorder = null
+        if (unownedRecorder != null) {
+            runCatching { unownedRecorder.stop() }
+            runCatching { unownedRecorder.release() }
+        }
         val active = recorderLease ?: return
         if (expected != null && active !== expected) return
         recorderLease = null
         runCatching { active.close() }
+    }
+
+    @Synchronized private fun releaseCaptureResources(
+        audioRecord: AudioRecord,
+        lease: AudioRecordOwnership.Lease,
+    ) {
+        runCatching { audioRecord.stop() }
+        runCatching { audioRecord.release() }
+        if (recorder === audioRecord) recorder = null
+        if (captureThread === Thread.currentThread()) captureThread = null
+        releaseRecorderLease(lease)
     }
 
     @Synchronized private fun releaseCpuWakeLock() {
@@ -189,7 +209,7 @@ class DeadshotAudioCaptureService : Service() {
             return
         }
         recorder = audioRecord
-        captureThread = Thread({
+        val captureWorker = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             val pcm = ShortArray(FRAME_SAMPLES)
             var captureErrorReported = false
@@ -225,10 +245,7 @@ class DeadshotAudioCaptureService : Service() {
             } finally {
                 AudioCaptureController.markActive(false)
                 val endedUnexpectedly = running.getAndSet(false)
-                runCatching { audioRecord.stop() }
-                audioRecord.release()
-                if (recorder === audioRecord) recorder = null
-                releaseRecorderLease(lease)
+                releaseCaptureResources(audioRecord, lease)
                 releaseCpuWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (endedUnexpectedly && !captureErrorReported) {
@@ -236,7 +253,14 @@ class DeadshotAudioCaptureService : Service() {
                 }
                 stopSelf()
             }
-        }, "Deadshot-AudioCapture").apply { start() }
+        }, "Deadshot-AudioCapture")
+        captureThread = captureWorker
+        try {
+            captureWorker.start()
+        } catch (error: Exception) {
+            captureThread = null
+            failService("Could not start the microphone capture thread: ${error.message ?: error.javaClass.simpleName}")
+        }
     }
 
     @Synchronized private fun stopCapture() {
@@ -244,11 +268,9 @@ class DeadshotAudioCaptureService : Service() {
         running.set(false)
         val activeCaptureThread = captureThread
         activeCaptureThread?.interrupt()
-        captureThread = null
         recorder?.let { runCatching { it.stop() } }
-        recorder = null
-        // The capture thread releases the lease only after AudioRecord is stopped
-        // and released. If no thread was ever started, release it here.
+        // The capture thread releases the lease only after AudioRecord is released.
+        // If no worker owns the recorder, this method releases the unused allocation.
         if (activeCaptureThread == null) releaseRecorderLease()
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
