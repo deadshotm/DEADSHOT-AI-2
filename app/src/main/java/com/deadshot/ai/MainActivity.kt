@@ -1006,12 +1006,12 @@ private fun SecurityScreen(
                 Text("BUNDLED NARRATION MODELS · RUNTIME STATUS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "TINY-SWARA · Bengali BF/BM · " +
-                        if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSETS VERIFIED IN APK · NATIVE ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                        if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSET MANIFEST PRESENT · NATIVE ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Text(
                     "MITHI TINY · 11 languages · " +
-                        if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSETS VERIFIED IN APK · ANDROID ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                        if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSET MANIFEST PRESENT · ANDROID ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
                     color = Muted, fontSize = 9.sp, lineHeight = 14.sp
                 )
                 Text(
