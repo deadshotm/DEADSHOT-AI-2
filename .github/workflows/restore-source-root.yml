@@ -1,0 +1,59 @@
+name: Restore verified Android project to repository root
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restore-source-root.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deadshot-source-root-restore-main
+  cancel-in-progress: true
+
+jobs:
+  restore-and-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Restore and verify all original source blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 migration/restore_snapshot.py --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Prepare the reconstructed Android project
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/universal_project.py prepare \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Publish reconstructed source files at repository root
+        shell: bash
+        env:
+          PROJECT_ROOT: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          test -d "$PROJECT_ROOT"
+          rsync -a --exclude='README.md' --exclude='.git/' "$PROJECT_ROOT/" "$GITHUB_WORKSPACE/"
+          for path in app build.gradle.kts settings.gradle.kts gradle gradlew gradlew.bat gradle.properties; do
+            if [ -e "$GITHUB_WORKSPACE/$path" ]; then
+              git add -A -- "$path"
+            fi
+          done
+          if git diff --cached --quiet; then
+            echo "Repository root already contains the reconstructed Android project."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Reconstruct Android project from verified source snapshot"
+          git push origin HEAD:main
