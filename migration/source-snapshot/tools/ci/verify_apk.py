@@ -117,6 +117,15 @@ def main() -> None:
                     or projector.get("sha256") != QWEN_VISION_PROJECTOR_SHA256):
                 fail("Qwen vision-projector manifest does not match the pinned bundled asset.")
             projector_info = archive.getinfo(projector_path)
+            projector_record = next((item for item in model_manifest.get("files", [])
+                                     if item.get("path") == "mmproj-Qwen3.5-2B-Q8_0.gguf"), None)
+            if (projector_record is None
+                    or projector_record.get("sha256") != QWEN_VISION_PROJECTOR_SHA256
+                    or int(projector_record.get("size_bytes", -1)) != projector_info.file_size):
+                fail("Qwen vision projector is missing from the authoritative model file index.")
+            indexed_model_bytes = sum(int(item.get("size_bytes", -1)) for item in model_manifest.get("files", []))
+            if indexed_model_bytes != int(model_manifest.get("total_size_bytes", -1)):
+                fail("Qwen model manifest total_size_bytes does not match its indexed payloads.")
             minimum_size = int(projector.get("minimum_size_bytes", -1))
             maximum_size = int(projector.get("maximum_size_bytes", -1))
             if not minimum_size <= projector_info.file_size <= maximum_size:
