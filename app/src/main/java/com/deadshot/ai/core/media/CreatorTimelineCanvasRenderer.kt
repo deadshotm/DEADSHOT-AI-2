@@ -18,7 +18,7 @@ import kotlin.random.Random
  *
  * Implementations must resolve IDs through the owner's private asset store and verify provenance
  * and hashes there. Model-provided paths must never be opened directly. For MOVING_FOOTAGE, this
- * provider must return the decoded source-video frame at timelineFrame, not a repeated still.
+ * provider must return the decoded source-video frame at the clip-local frame index, not a repeated still.
  */
 fun interface CreatorTimelineAssetFrameProvider {
     fun frameFor(asset: CreatorTimelineAsset, timelineFrame: Long): Bitmap?
@@ -191,7 +191,7 @@ class CreatorTimelineCanvasRenderer(
             ?: error("Clip ${clip.id}: declared media asset is missing from the project.")
         val provider = assetFrameProvider
             ?: error("Clip ${clip.id}: media provider is not connected; the renderer will not invent footage.")
-        val source = provider.frameFor(asset, frameIndex)
+        val source = provider.frameFor(asset, (frameIndex - clip.startFrame).coerceAtLeast(0L))
             ?: error("Clip ${clip.id}: no decoded media frame was available from the trusted asset store.")
         require(!source.isRecycled && source.width > 0 && source.height > 0) {
             "Clip ${clip.id}: the asset provider returned an invalid bitmap."
