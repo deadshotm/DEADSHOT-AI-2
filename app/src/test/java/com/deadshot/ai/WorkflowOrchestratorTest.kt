@@ -243,6 +243,45 @@ class WorkflowOrchestratorTest {
         assertEquals(WorkflowStatus.COMPLETED, result.status)
     }
 
+    @Test
+    fun ownerApprovalResumesOnlyTheNamedSensitiveStepAndContinues() = runBlocking {
+        var firstCalls = 0
+        var publishCalls = 0
+        var afterCalls = 0
+        val registry = SkillRegistry().apply {
+            register(testSkill("first") { firstCalls++; Result.success("saved research") })
+            register(testSkill("publish") { publishCalls++; Result.success("owner-approved publish completed") })
+            register(testSkill("after") { afterCalls++; Result.success("post-publish step") })
+        }
+        val runner = WorkflowOrchestrator(TaskOrchestrator(registry), registry, emptyList())
+        val plan = WorkflowPlan("approval-resume01", "Approval resume", listOf(
+            WorkflowStepSpec("research", "first", "Prepare research"),
+            WorkflowStepSpec("publish-step", "publish", "Publish", listOf("research"), ActionKind.PUBLISH_CONTENT),
+            WorkflowStepSpec("after-step", "after", "Continue", listOf("publish-step"))
+        ))
+
+        val paused = runner.execute(plan)
+        assertEquals(WorkflowStatus.PAUSED_FOR_APPROVAL, paused.status)
+        assertEquals(1, firstCalls)
+        assertEquals(0, publishCalls)
+        assertEquals(0, afterCalls)
+
+        val resumed = runner.execute(
+            plan,
+            ownerApprovedStepIds = setOf("publish-step"),
+            resumeResults = listOf(
+                com.deadshot.ai.core.workflow.WorkflowStepResult(
+                    "research", "first", WorkflowStepStatus.SUCCEEDED, "saved research"
+                )
+            )
+        )
+        assertEquals(WorkflowStatus.COMPLETED, resumed.status)
+        assertEquals(1, firstCalls)
+        assertEquals(1, publishCalls)
+        assertEquals(1, afterCalls)
+        assertEquals(WorkflowStepStatus.SUCCEEDED, resumed.steps.first { it.stepId == "publish-step" }.status)
+    }
+
     private fun testSkill(
         id: String,
         action: suspend (BrainTask) -> Result<String>
