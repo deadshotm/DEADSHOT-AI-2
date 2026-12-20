@@ -143,6 +143,7 @@ fun CreatorTimelinePreviewScreen(
     var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var soundtrackAssignments by remember(projectId) { mutableStateOf<List<CreatorSoundtrackAssignment>>(emptyList()) }
+    var soundtrackStoreReady by remember(projectId) { mutableStateOf(false) }
     var soundtrackRole by remember(projectId) { mutableStateOf(CreatorSoundtrackRole.MUSIC) }
     var soundtrackGainText by remember(projectId) { mutableStateOf("0.8") }
     var soundtrackStartSecondsText by remember(projectId) { mutableStateOf("0") }
@@ -197,9 +198,11 @@ fun CreatorTimelinePreviewScreen(
         }
         if (loadedSoundtrack.isSuccess) {
             soundtrackAssignments = loadedSoundtrack.getOrNull().orEmpty()
+            soundtrackStoreReady = true
         } else {
+            soundtrackStoreReady = false
             errorMessage = loadedSoundtrack.exceptionOrNull()?.message
-                ?: "Could not load the saved soundtrack mix."
+                ?: "Could not load the saved soundtrack mix. Preview/export are locked until this data is reset."
         }
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
@@ -227,10 +230,10 @@ fun CreatorTimelinePreviewScreen(
         } == true
     }
     val canPreview = projectValue != null && narrationTracks.isNotEmpty() &&
-        validator?.mayRenderPreview == true && !busy
+        validator?.mayRenderPreview == true && soundtrackStoreReady && !busy
     val canFinalRender = projectValue != null && narrationTracks.isNotEmpty() &&
         approval?.ownerConfirmed == true && validator?.mayRenderFinal == true &&
-        soundtrackRightsReady && !busy
+        soundtrackRightsReady && soundtrackStoreReady && !busy
 
     fun resolveSoundtrackAudioTracks(requireCommercialClearance: Boolean): List<CreatorAudioMixTrack> =
         soundtrackAssignments.map { assignment ->
@@ -281,6 +284,32 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Soundtrack mix updated. Render and review a fresh preview before final export."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Could not save the soundtrack mix."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun resetCorruptSoundtrackStore() {
+        if (busy || soundtrackStoreReady) return
+        renderJob = scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    approvalStore.revoke(projectId)
+                    previewArtifactStore.invalidatePreview(projectId)
+                    soundtrackStore.delete(projectId)
+                }
+                soundtrackAssignments = emptyList()
+                soundtrackStoreReady = true
+                approval = null
+                artifact = null
+                finalFile = null
+                reviewed = false
+                errorMessage = ""
+                stage = "Corrupted soundtrack settings were reset. You can import and configure audio again."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not reset the corrupt soundtrack settings."
             } finally {
                 busy = false
             }
@@ -690,6 +719,18 @@ fun CreatorTimelinePreviewScreen(
                         OutlinedButton(onClick = { clearAssetRights(asset.id) }, enabled = !busy && licenseEvidenceText.isNotBlank()) { Text("CLEAR RIGHTS") }
                     }
                 }
+            }
+            if (!soundtrackStoreReady) {
+                StatusPanel(
+                    title = "SOUNDTRACK DATA BLOCKED",
+                    body = "Saved soundtrack settings could not be authenticated or parsed. Preview and final export are disabled to prevent an old approval from being reused with a different audio mix. Resetting removes only soundtrack assignments and revokes the previous preview approval.",
+                    warning = true
+                )
+                OutlinedButton(
+                    onClick = { resetCorruptSoundtrackStore() },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("RESET CORRUPTED SOUNDTRACK SETTINGS") }
             }
             StatusPanel(
                 title = "SOUNDTRACK MIX · ${soundtrackAssignments.size} TRACKS",
