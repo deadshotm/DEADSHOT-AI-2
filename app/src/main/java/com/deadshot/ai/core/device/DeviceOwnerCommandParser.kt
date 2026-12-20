@@ -68,8 +68,7 @@ object DeviceOwnerCommandParser {
         DeviceOwnerCommand.RECENTS to setOf("recents", "open recents", "open recent apps", "রিসেন্ট অ্যাপস খোলো", "সাম্প্রতিক অ্যাপ খোলো"),
         DeviceOwnerCommand.NOTIFICATIONS to setOf("notifications", "open notifications", "show notifications", "নোটিফিকেশন খোলো", "নোটিফিকেশন দেখাও"),
         DeviceOwnerCommand.QUICK_SETTINGS to setOf("quick settings", "open quick settings", "কুইক সেটিংস খোলো"),
-        DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো")
-,
+        DeviceOwnerCommand.INSPECT_SCREEN to setOf("inspect screen", "read current screen", "what is on my screen", "স্ক্রিন দেখো", "স্ক্রিনে কী আছে বলো", "বর্তমান স্ক্রিন পড়ো"),
         DeviceOwnerCommand.OPEN_SETTINGS to setOf("open settings", "settings", "সেটিংস খোলো", "সেটিংস খুলে দাও"),
         DeviceOwnerCommand.OPEN_CAMERA to setOf("open camera", "camera", "ক্যামেরা খোলো", "ক্যামেরা খুলে দাও"),
         DeviceOwnerCommand.OPEN_PHONE to setOf("open phone", "open dialer", "dialer", "ফোন খোলো", "ডায়ালার খোলো"),
