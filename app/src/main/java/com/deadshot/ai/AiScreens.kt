@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.MediaStore
-import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -97,6 +95,7 @@ import com.deadshot.ai.core.audio.AudioUiEvent
 import com.deadshot.ai.core.audio.AudioCaptureController
 import com.deadshot.ai.core.audio.AudioUiMode
 import com.deadshot.ai.core.audio.BundledTtsAssets
+import com.deadshot.ai.core.audio.DeviceSafeAppLauncher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -108,35 +107,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-
-private fun launchSafeSystemApp(context: Context, command: DeviceOwnerCommand): String {
-    val intent = when (command) {
-        DeviceOwnerCommand.OPEN_SETTINGS -> Intent(Settings.ACTION_SETTINGS)
-        DeviceOwnerCommand.OPEN_CAMERA -> Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-        DeviceOwnerCommand.OPEN_PHONE -> Intent(Intent.ACTION_DIAL)
-        DeviceOwnerCommand.OPEN_GALLERY -> Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        DeviceOwnerCommand.OPEN_FILES -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            type = "*/*"
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        else -> return "This command is not a supported safe app-launch action."
-    }
-    return runCatching {
-        if (intent.resolveActivity(context.packageManager) == null) {
-            return@runCatching "Android could not find an app to handle ${command.name.lowercase().replace('_', ' ')}."
-        }
-        val launchIntent = if (command == DeviceOwnerCommand.OPEN_GALLERY || command == DeviceOwnerCommand.OPEN_FILES) {
-            Intent.createChooser(intent, if (command == DeviceOwnerCommand.OPEN_FILES) "Choose a file" else "Choose an image")
-        } else intent
-        context.startActivity(launchIntent)
-        "Android received the owner-requested ${command.name.lowercase().replace('_', ' ')} launch request."
-    }.getOrElse { failure ->
-        "Could not open ${command.name.lowercase().replace('_', ' ')}: ${failure.message ?: "Android rejected the request"}."
-    }
-}
 
 private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
@@ -448,7 +418,11 @@ fun AssistantChatScreen(
                             DeviceOwnerCommand.OPEN_FILES
                         )
                         val deviceMessage = when {
-                            appLaunchCommand -> launchSafeSystemApp(context, directDeviceCommand)
+                            appLaunchCommand -> if (DeviceSafeAppLauncher.launch(context, directDeviceCommand)) {
+                                "Opened the requested safe Android app."
+                            } else {
+                                "Could not open the requested app. Android may not have a compatible handler."
+                            }
                             !connected ->
                                 "Phone Control is not connected. Open Security → Enable Phone Control, then enable DEADSHOT in Android Accessibility Settings. The app cannot enable it by itself."
                             directDeviceCommand == DeviceOwnerCommand.INSPECT_SCREEN ->
