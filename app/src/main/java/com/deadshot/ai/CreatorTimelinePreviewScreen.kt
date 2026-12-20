@@ -61,6 +61,7 @@ import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
+import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

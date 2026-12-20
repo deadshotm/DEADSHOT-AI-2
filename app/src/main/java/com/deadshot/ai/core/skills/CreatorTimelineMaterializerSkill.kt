@@ -17,6 +17,9 @@ import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorAssetRights
+import com.deadshot.ai.core.media.CreatorTrustedAssetRecord
 import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import kotlinx.coroutines.CancellationException

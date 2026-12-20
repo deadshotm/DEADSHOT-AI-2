@@ -7,6 +7,8 @@ import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import kotlinx.coroutines.CancellationException
 import java.io.File
 

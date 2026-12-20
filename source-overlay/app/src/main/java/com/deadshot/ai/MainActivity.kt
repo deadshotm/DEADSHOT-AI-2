@@ -83,7 +83,11 @@ class MainActivity : ComponentActivity() {
                     outline = Line,
                     error = Color(0xFFFF667A)
                 )
-            ) { DeadshotApp(runtime) }
+            ) {
+                DeadshotApp(runtime) {
+                    runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher)
+                }
+            }
         }
     }
 }
@@ -93,7 +97,7 @@ class MainActivity : ComponentActivity() {
  * inside the backend Master Brain; they are deliberately not app destinations.
  */
 @Composable
-private fun DeadshotApp(runtime: DeadshotRuntime) {
+private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) {
     // App-root scope survives bottom-navigation destination changes.
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
@@ -310,7 +314,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime) {
                     runtime = runtime,
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onOfflineSettings = { nav.navigate("offline-model") },
-                    onConnectYoutube = { runtime.youtubeOAuthSession.beginAuthorization(this@MainActivity, youtubeAuthorizationLauncher) }
+                    onConnectYoutube = onConnectYoutube
                 )
             }
             composable("ai-provider") {

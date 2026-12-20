@@ -56,10 +56,12 @@ import com.deadshot.ai.core.media.CreatorPreviewApproval
 import com.deadshot.ai.core.media.CreatorPreviewApprovalStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
+import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
+import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,7 @@ private data class LoadedCreatorPreviewState(
     val project: CreatorTimelineProject?,
     val narration: com.deadshot.ai.core.media.CreatorNarrationManifest?,
     val artifact: CreatorPreviewArtifact?,
+    val finalExport: CreatorFinalExportArtifact?,
     val approval: CreatorPreviewApproval?,
     val trust: CreatorTimelineTrustContext,
     val evidence: List<CreatorResearchEvidence>
@@ -132,6 +135,7 @@ fun CreatorTimelinePreviewScreen(
     var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
+    var assetDescriptionText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
@@ -155,21 +159,28 @@ fun CreatorTimelinePreviewScreen(
                     it.timelineSha256.equals(savedArtifact.timelineSha256, ignoreCase = true)
             }
             val trustSnapshot = evidenceLedger.timelineTrustContext(assetLibrary)
+            val savedFinal = savedArtifact?.let {
+                if (saved != null && CreatorTimelineValidator.validate(saved, trustSnapshot).mayRenderFinal) {
+                    runCatching { previewArtifactStore.loadFinal(projectId, it.timelineSha256, it.sha256) }.getOrNull()
+                } else null
+            }
             val evidence = evidenceLedger.listRecords()
             assetRecords = assetLibrary.listRecords()
-            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedApproval, trustSnapshot, evidence)
+            LoadedCreatorPreviewState(saved, narration, savedArtifact, savedFinal, savedApproval, trustSnapshot, evidence)
         }
         val narrationManifest = loaded.narration
         project = loaded.project
         narrationTracks = narrationManifest?.chunks.orEmpty()
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
+        finalFile = loaded.finalExport?.file
         approval = loaded.approval
         trust = loaded.trust
         evidenceRecords = loaded.evidence
         stage = when {
             loaded.project == null -> "No structured timeline has been saved for this project."
             narrationManifest == null -> "Timeline loaded, but no verified offline narration WAV manifest exists yet."
+            loaded.finalExport != null -> "A saved final MP4 with independent QA is available for this exact timeline and preview."
             loaded.artifact != null -> "A saved editor-generated review preview is ready. Watch it before approving."
             else -> "Timeline and offline narration loaded. Generate a review preview."
         }
@@ -266,12 +277,13 @@ fun CreatorTimelinePreviewScreen(
                             assetLibrary.importAsset(
                                 source = temporary,
                                 id = "asset-${System.currentTimeMillis()}",
-                                sourceReference = uri.toString()
+                                sourceReference = "${assetDescriptionText.trim()} | selected source URI: $uri"
                             )
                         } finally { temporary.delete() }
                     }
                     assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
-                    stage = "Imported ${imported.id}. Rights remain UNREVIEWED until you provide license evidence."
+                    assetDescriptionText = ""
+                    stage = "Imported ${imported.id}. AI matching uses your description; rights remain UNREVIEWED until you provide license evidence."
                 } catch (failure: Exception) {
                     errorMessage = failure.message ?: "Asset import failed."
                 } finally { busy = false }
@@ -307,7 +319,11 @@ fun CreatorTimelinePreviewScreen(
                     evidenceLedger.review(claimId, status, "Project owner", System.currentTimeMillis())
                 }
                 evidenceRecords = withContext(Dispatchers.IO) { evidenceLedger.listRecords() }
-                trust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                val updatedTrust = withContext(Dispatchers.IO) { evidenceLedger.timelineTrustContext(assetLibrary) }
+                trust = updatedTrust
+                if (project?.let { CreatorTimelineValidator.validate(it, updatedTrust).mayRenderFinal } != true) {
+                    finalFile = null
+                }
                 stage = "Evidence review saved. Timeline trust has been recalculated."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Evidence review failed."
@@ -392,7 +408,11 @@ fun CreatorTimelinePreviewScreen(
                 if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
                     throw IllegalStateException("Could not create the final-render directory.")
                 }
-                val destination = File(outputDirectory, "final-documentary.mp4")
+                val timelineHash = creatorTimelineSha256(selected)
+                val destination = File(
+                    outputDirectory,
+                    "final-documentary-${timelineHash.take(12)}-${receipt.previewSha256.take(12)}.mp4"
+                )
                 val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
                 val verified = try {
                     verifiedExportCoordinator.exportAndInspect(
@@ -412,8 +432,16 @@ fun CreatorTimelinePreviewScreen(
                 } finally {
                     frameProvider.close()
                 }
-                finalFile = verified.export.file
-                stage = "Final MP4 passed independent media QA · ${verified.qa.checks.size} checks · SHA-256 ${verified.qa.sha256.take(16)}…"
+                val savedFinal = withContext(Dispatchers.IO) {
+                    previewArtifactStore.saveFinal(
+                        projectId = projectId,
+                        timelineSha256 = timelineHash,
+                        previewSha256 = receipt.previewSha256,
+                        qa = verified.qa
+                    )
+                }
+                finalFile = savedFinal.file
+                stage = "Final MP4 passed independent media QA · ${savedFinal.qaChecks.size} checks · SHA-256 ${savedFinal.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
                 stage = "Final render cancelled."
@@ -467,11 +495,23 @@ fun CreatorTimelinePreviewScreen(
             )
             StatusPanel(
                 title = "TRUSTED VISUAL ASSETS · ${assetRecords.size}",
-                body = if (assetRecords.isEmpty()) "No images or video have been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB" },
+                body = if (assetRecords.isEmpty()) "No described video footage has been imported into this project's private asset library." else assetRecords.joinToString("\\n") { "${it.id} · ${it.mimeType} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(100)}" },
                 warning = assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
             )
-            OutlinedButton(onClick = { assetPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("IMPORT IMAGE / VIDEO ASSET")
+            OutlinedTextField(
+                value = assetDescriptionText,
+                onValueChange = { assetDescriptionText = it },
+                label = { Text("What does this video show? Add source/provenance details") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy,
+                supportingText = { Text("This description helps the scene planner match the right footage. Do not enter passwords or private data.") }
+            )
+            OutlinedButton(
+                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm")) },
+                enabled = !busy && assetDescriptionText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("IMPORT DESCRIBED VIDEO ASSET")
             }
             if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
                 OutlinedTextField(
@@ -651,9 +691,9 @@ fun CreatorTimelinePreviewScreen(
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
             body = if (finalFile?.isFile == true) {
-                "Final documentary is ready locally and passed independent media QA. Next: prepare title, description, hashtags, tags, verified chapters, key points and thumbnail; review every field; connect Google OAuth; then approve upload and visibility. No ZIP is required."
+                "Final documentary is ready locally and passed independent media QA. The delivery ZIP is still on hold until exactly three separately rendered Shorts, one metadata/references TXT and three or five thumbnail files are generated and validated. YouTube upload remains a separate owner-approved action."
             } else {
-                "After final render and independent QA, DEADSHOT will prepare YouTube metadata for this video. Upload and publication must wait for your explicit approval."
+                "After final render and independent QA, the system must still generate and validate the three Shorts, metadata/references TXT and thumbnail options before the exact delivery ZIP can be built. Upload and publication must wait for your explicit approval."
             },
             warning = true
         )
