@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
+import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
 import com.deadshot.ai.core.skills.CreatorTimelineMaterializerSkill
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import com.deadshot.ai.core.workflow.CreatorProjectDataProtector
@@ -29,6 +30,14 @@ class CreatorTimelineMaterializerSkillTest {
     fun materializerBuildsEncryptedFrameTimelineFromVerifiedNarrationChunks() = runBlocking {
         val projectId = "creator-material01"
         val projectsRoot = File(temporary.root, "creator-projects").also { assertTrue(it.mkdirs()) }
+        val assetFile = File(temporary.root, "venus-source.mp4").apply {
+            writeBytes(ByteArray(2_048) { (it % 251).toByte() })
+        }
+        CreatorTrustedAssetLibrary(File(projectsRoot, "$projectId/assets")).importAsset(
+            source = assetFile,
+            id = "venus-video-01",
+            sourceReference = "NASA mission footage showing Venus cloud layers; source https://example.org/venus.mp4"
+        )
         val runDirectory = File(projectsRoot, "$projectId/generated/narration/run-1")
         assertTrue(runDirectory.mkdirs())
         val narrationText = "Venus has an extremely dense atmosphere. It is covered with thick clouds."
@@ -62,7 +71,8 @@ class CreatorTimelineMaterializerSkillTest {
                 {"scenes":[
                   {
                     "unit_index":1,
-                    "visual_treatment":"ANIMATED_GRAPHIC",
+                    "visual_treatment":"MOVING_FOOTAGE",
+                    "asset_id":"venus-video-01",
                     "headline":"Venus has an extremely dense atmosphere.",
                     "supporting_text":"",
                     "motion_description":"A layered atmosphere ring sweeps into view and settles.",
@@ -92,6 +102,7 @@ class CreatorTimelineMaterializerSkillTest {
                 assertTrue(request.prompt.contains("UNIT 1 (TTS CHUNK 1):"))
                 assertTrue(request.prompt.contains("UNIT 2 (TTS CHUNK 1):"))
                 assertTrue(request.prompt.contains("clm_venus_atmosphere"))
+                assertTrue(request.prompt.contains("venus-video-01"))
                 Result.success(response)
             }
         )
@@ -150,6 +161,9 @@ class CreatorTimelineMaterializerSkillTest {
         assertTrue(timeline.clips.any { "clm_venus_atmosphere" in it.claimIds })
         assertTrue(validation.warnings.any { it.code == "NARRATION_CLAIM_UNVERIFIED" })
         assertTrue(validation.warnings.any { it.code == "CLIP_CLAIM_UNVERIFIED" })
+        assertEquals("venus-video-01", timeline.assets.single().id)
+        assertTrue(timeline.clips.any { "venus-video-01" in it.assetIds })
+        assertTrue(validation.warnings.any { it.code == "CLIP_ASSET_RIGHTS_NOT_CLEARED" })
         assertFalse(validation.warnings.any { it.code == "NARRATION_BEAT_EVIDENCE_NOT_LINKED" })
     }
 
