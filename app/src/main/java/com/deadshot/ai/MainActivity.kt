@@ -1006,11 +1006,15 @@ private fun SecurityScreen(
             if (granted) {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
-                runCatching {
-                    com.deadshot.ai.core.audio.AudioCaptureController.start(context)
-                    audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
-                }.onFailure {
-                    audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
+                if (localModel.isQwen35Loaded) {
+                    runCatching {
+                        com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                        audioCaptureStatus = "Always-Ready microphone service requested. Bundled Wake Word and Whisper models install and verify automatically on first activation."
+                    }.onFailure {
+                        audioCaptureStatus = "Could not start microphone service: ${it.message ?: "Android rejected the request"}"
+                    }
+                } else {
+                    audioCaptureStatus = "Microphone permission and owner consent saved. Load Qwen3.5-2B; Always-Ready voice will arm automatically when the Master Brain is ready."
                 }
             } else {
                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
@@ -1047,7 +1051,12 @@ private fun SecurityScreen(
                             ) {
                                 context.getSharedPreferences("deadshot_voice_preferences", android.content.Context.MODE_PRIVATE)
                                     .edit().putBoolean("wake_consent_prompted", true).putBoolean("always_ready_voice_enabled", true).apply()
-                                com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                                if (localModel.isQwen35Loaded) {
+                                    com.deadshot.ai.core.audio.AudioCaptureController.start(context)
+                                    audioCaptureStatus = "Always-Ready microphone service requested."
+                                } else {
+                                    audioCaptureStatus = "Owner consent saved. Load Qwen3.5-2B; the listener will arm automatically when the Master Brain is ready."
+                                }
                             } else {
                                 audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                             }
