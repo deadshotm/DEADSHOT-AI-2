@@ -105,6 +105,14 @@ internal class BoundedAudioFrameDispatcher(
         }
     }
 
+    /** Drop stale queued frames after a consumer has explicitly reset its native state. */
+    fun clearPendingFrames() {
+        synchronized(lock) {
+            queue.clear()
+            discontinuityPending = false
+        }
+    }
+
     internal fun droppedFrameCount(): Long = synchronized(lock) { droppedFrames }
 
     override fun close() {
