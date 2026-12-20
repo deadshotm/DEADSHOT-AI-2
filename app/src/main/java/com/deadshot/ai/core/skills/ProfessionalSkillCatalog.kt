@@ -147,7 +147,8 @@ object ProfessionalSkillCatalog {
                 g("evidence_fidelity", "Narrative tension does not exaggerate evidence."),
                 g("retention_beats", "Each chapter offers a reason to continue and a payoff."),
                 g("redundancy", "Filler, duplicate facts and empty transitions are removed.")
-            )
+            ),
+            readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
         ),
         ProfessionalSkillProfile(
             "documentary_scriptwriter", "Professional Documentary Scriptwriter",
@@ -161,7 +162,8 @@ object ProfessionalSkillCatalog {
                 g("pacing", "Sentence density and pauses fit the requested duration."),
                 g("voice_direction", "Emotion, emphasis and pronunciation are specified."),
                 g("originality", "The script is not copied from competing channels.")
-            )
+            ),
+            readiness = SkillReadiness.MODEL_ASSISTED_TEXT_ONLY
         ),
         ProfessionalSkillProfile(
             "cinematic_storyboard_director", "Cinematic Storyboard & Visual Director",
