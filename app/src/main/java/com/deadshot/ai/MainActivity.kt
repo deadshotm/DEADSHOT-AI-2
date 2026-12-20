@@ -991,6 +991,36 @@ private fun SecurityScreen(
             }
         }
 
+        val bundledTtsModels = remember(runtime.ttsAssets) { runtime.ttsAssets.models() }
+        val tinySwaraInfo = bundledTtsModels.firstOrNull { it.id == "tiny-swara" }
+        val mithiTinyInfo = bundledTtsModels.firstOrNull { it.id == "mithi-tiny" }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text("BUNDLED NARRATION MODELS · RUNTIME STATUS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "TINY-SWARA · Bengali BF/BM · " +
+                        if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSETS VERIFIED IN APK · NATIVE ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                Text(
+                    "MITHI TINY · 11 languages · " +
+                        if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) "ASSETS VERIFIED IN APK · ANDROID ADAPTER NOT ACTIVE" else "ASSET MANIFEST NOT AVAILABLE",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                Text(
+                    "These model files are packaged for a future native runtime, not yet usable as selectable voices. Current narration uses an installed Android offline TTS voice; Bengali/English availability depends on voices installed on this phone.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+            }
+        }
+
         val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
         val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
