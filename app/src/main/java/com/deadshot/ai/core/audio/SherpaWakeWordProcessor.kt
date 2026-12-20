@@ -6,13 +6,15 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import java.io.Closeable
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Sherpa-ONNX streaming keyword spotter adapter.
- * Inference runs on a dedicated single worker so native decoding never blocks
- * the microphone capture thread. At most one frame is queued/in flight.
+ *
+ * Native decoding runs on a dedicated serial worker. AudioRecord only copies a
+ * frame into a small bounded queue, so a slower handset cannot block microphone
+ * capture. If the worker falls behind, the queue reports a discontinuity and the
+ * decoder is reset before consuming the next frame.
  */
 class SherpaWakeWordProcessor(
     modelConfig: OnlineModelConfig,
@@ -21,63 +23,66 @@ class SherpaWakeWordProcessor(
     private val onWakeWord: (String) -> Unit,
 ) : AudioFrameProcessor, Closeable {
     private val closed = AtomicBoolean(false)
-    private val framePending = AtomicBoolean(false)
-    private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "Deadshot-WakeWord").apply { priority = Thread.NORM_PRIORITY }
-    }
     private val spotter = KeywordSpotter(
         config = KeywordSpotterConfig(
-            featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
             modelConfig = modelConfig,
             keywordsFile = keywordsFile,
             keywordsThreshold = threshold,
         )
     )
+
     // The validated model keyword file supplies BPE tokens. Sherpa's inline
     // createStream(keywords) overload also expects tokenized text, not raw "deadshot".
     private val stream: OnlineStream = spotter.createStream()
 
+    private val dispatcher = BoundedAudioFrameDispatcher(
+        maxQueuedFrames = MAX_QUEUED_FRAMES,
+        processFrame = ::processFrame,
+        onProcessingError = {
+            // A native decode error invalidates the accumulated stream state.
+            if (!closed.get()) runCatching { spotter.reset(stream) }
+        },
+        onClose = {
+            runCatching { stream.release() }
+            runCatching { spotter.release() }
+        }
+    )
+
     override fun onAudioFrame(samples: FloatArray, sampleRate: Int) {
-        if (closed.get() || sampleRate != 16_000 || samples.isEmpty()) return
-        if (!framePending.compareAndSet(false, true)) return
-        val frame = samples.copyOf()
-        try {
-            executor.execute {
-                try {
-                    if (closed.get()) return@execute
-                    stream.acceptWaveform(frame, sampleRate)
-                    while (!closed.get() && spotter.isReady(stream)) {
-                        spotter.decode(stream)
-                        val result = spotter.getResult(stream)
-                        // This spotter is configured with exactly one verified BPE keyword.
-                        // Sherpa's BPE result text need not equal the original un-tokenized phrase.
-                        if (result.keyword.isNotBlank()) {
-                            onWakeWord(result.keyword)
-                            spotter.reset(stream)
-                            break
-                        }
-                    }
-                } finally {
-                    framePending.set(false)
-                }
+        if (closed.get() || sampleRate != SAMPLE_RATE || samples.isEmpty()) return
+        dispatcher.submit(samples)
+    }
+
+    private fun processFrame(samples: FloatArray, discontinuity: Boolean) {
+        if (closed.get()) return
+        if (discontinuity) spotter.reset(stream)
+        stream.acceptWaveform(samples, SAMPLE_RATE)
+
+        while (!closed.get() && spotter.isReady(stream)) {
+            spotter.decode(stream)
+            val result = spotter.getResult(stream)
+            // This spotter is configured with exactly one verified BPE keyword.
+            // Sherpa's BPE result text need not equal the original un-tokenized phrase.
+            if (result.keyword.isNotBlank()) {
+                // Reset before invoking app code so a callback failure cannot leave
+                // the native stream latched on the previous detection.
+                spotter.reset(stream)
+                runCatching { onWakeWord(result.keyword) }
+                break
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            framePending.set(false)
         }
     }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            // Queue native release after any in-flight decode to avoid freeing JNI state mid-call.
-            runCatching {
-                executor.execute {
-                    runCatching { stream.release() }
-                    runCatching { spotter.release() }
-                }
-                executor.shutdown()
-            }.onFailure {
-                executor.shutdownNow()
-            }
+            // Native release is serialized after any in-flight decoder operation.
+            dispatcher.close()
         }
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val MAX_QUEUED_FRAMES = 6 // 600 ms at the shared 100 ms capture cadence.
     }
 }
