@@ -1057,10 +1057,7 @@ private fun SecurityScreen(
             "ANDROID PERMISSIONS",
             "Microphone, Accessibility and screen capture are requested only when the related feature is enabled. Android permission dialogs cannot be bypassed."
         )
-        SecurityNote(
-            "BACKEND SKILLS",
-            "All 15 specialist roles stay behind the Master Brain. Research can fetch public scholarly metadata from Crossref and Europe PMC; the remaining production roles still need their real media, analytics and account engines."
-        )
+        BackendSkillStatusCard(runtime = runtime)
         SecurityNote(
             "OFFLINE BANGLA & MULTILINGUAL TTS ASSETS",
             if (runtime.ttsAssets.isBundled) {
@@ -1145,6 +1142,72 @@ private fun DeviceInfoRow(label: String, value: String) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = Muted, fontSize = 10.sp)
             Text(value, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+
+@Composable
+private fun BackendSkillStatusCard(runtime: DeadshotRuntime) {
+    var expanded by remember { mutableStateOf(false) }
+    val profiles = runtime.professionalSkillProfiles
+    val rows = profiles.map { profile ->
+        val registered = runtime.skillRegistry.find(profile.id) != null
+        val readiness = when (profile.readiness) {
+            com.deadshot.ai.core.skills.SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED ->
+                if (registered) "ENGINE CONNECTED · DEVICE QA PENDING" else "ENGINE PROFILE · NOT REGISTERED"
+            com.deadshot.ai.core.skills.SkillReadiness.ENGINE_INTEGRATION_IN_PROGRESS ->
+                if (registered) "PARTIAL ENGINE · INTEGRATION IN PROGRESS" else "INTEGRATION IN PROGRESS · NOT REGISTERED"
+            com.deadshot.ai.core.skills.SkillReadiness.MODEL_ASSISTED_TEXT_ONLY ->
+                if (registered) "TEXT / PLANNING ADAPTER ONLY" else "NOT REGISTERED"
+            com.deadshot.ai.core.skills.SkillReadiness.VERIFIED_ON_TARGET_DEVICE ->
+                if (registered) "TARGET DEVICE VERIFIED" else "VERIFICATION RECORD · NOT REGISTERED"
+            com.deadshot.ai.core.skills.SkillReadiness.DISABLED -> "DISABLED"
+            com.deadshot.ai.core.skills.SkillReadiness.SPECIFIED_ONLY -> "SPECIFIED · NOT EXECUTABLE"
+        }
+        Triple(profile, registered, readiness)
+    }
+    val registeredCount = rows.count { it.second }
+    val verifiedCount = rows.count {
+        it.first.readiness == com.deadshot.ai.core.skills.SkillReadiness.VERIFIED_ON_TARGET_DEVICE && it.second
+    }
+    val integratedCount = rows.count {
+        it.first.readiness == com.deadshot.ai.core.skills.SkillReadiness.INTEGRATED_NOT_DEVICE_VERIFIED && it.second
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Text("MASTER BRAIN · SPECIALIST ENGINE STATUS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "$registeredCount / ${profiles.size} agents registered · $integratedCount integrated pending device QA · $verifiedCount target-device verified",
+                color = PrimaryAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Registered does not mean production-ready. Text-only agents can prepare plans, but cannot execute missing media, research, analytics or device engines. Every engine is shown with its actual readiness.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
+            )
+            rows.take(if (expanded) rows.size else 5).forEach { (profile, registered, status) ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(profile.displayName, color = Silver, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (registered) "REGISTERED" else "MISSING", color = if (registered) Color(0xFF75D49B) else Color(0xFFFFA36B), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(status, color = Muted, fontSize = 8.sp)
+                }
+            }
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (expanded) "SHOW LESS" else "VIEW ALL ${profiles.size} SPECIALIST AGENTS", color = PrimaryAccent, fontSize = 9.sp)
+            }
         }
     }
 }
