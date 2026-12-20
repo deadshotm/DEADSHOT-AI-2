@@ -51,10 +51,10 @@ internal fun Modifier.deadshotPressFeedback(onClick: () -> Unit): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
+        targetValue = if (pressed) DeadshotInteractionPolicy.PRESS_SCALE else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = DeadshotInteractionPolicy.PRESS_DAMPING,
+            stiffness = DeadshotInteractionPolicy.PRESS_STIFFNESS
         ),
         label = "deadshot-press-feedback"
     )
