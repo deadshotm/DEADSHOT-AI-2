@@ -105,10 +105,11 @@ def bundle(app_module: Path) -> dict:
     if not manifest_path.is_file():
         raise RuntimeError("Run bundle_model_assets.py before bundling the Qwen vision projector.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("assets_are_bundled") is not False:
-        raise RuntimeError("The Qwen text Master Brain must remain an owner-triggered download.")
+    if manifest.get("assets_are_bundled") is not True:
+        raise RuntimeError("The Qwen text Master Brain must be bundled before adding its vision projector.")
     destination = model_assets / PROJECTOR_FILE
     result = download_projector(destination)
+    manifest["total_size_bytes"] = int(manifest.get("total_size_bytes", 0)) + result["size_bytes"]
     manifest["vision_projector"] = {
         "id": "qwen35_vision_projector",
         "file": PROJECTOR_FILE,
