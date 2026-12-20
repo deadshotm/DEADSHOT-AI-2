@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
@@ -446,8 +447,13 @@ fun AssistantChatScreen(
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
-                        val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
-                            ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
+                        val approvalCommand = Regex(
+                            "^APPROVE SAVED CREATOR WORKFLOW ([A-Za-z0-9._-]{4,64}) STEP ([A-Za-z0-9._-]{1,64})$"
+                        ).matchEntire(prompt.trim())
+                        val approvedWorkflowStepIds = approvalCommand?.groupValues?.get(2)?.let(::setOf).orEmpty()
+                        val resumeProjectId = approvalCommand?.groupValues?.get(1)
+                            ?: prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
+                                ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
@@ -462,6 +468,19 @@ fun AssistantChatScreen(
                                 )
                                 require(decodedCheckpoint.plan.id == savedProject.id) {
                                     "Saved workflow ID does not match its Creator project record."
+                                }
+                                if (approvalCommand != null) {
+                                    require(savedProject.status == "PAUSED_FOR_APPROVAL") {
+                                        "This project is not paused for owner approval."
+                                    }
+                                    val approvedStep = decodedCheckpoint.plan.steps.singleOrNull {
+                                        it.id == approvalCommand.groupValues[2]
+                                    } ?: throw IllegalArgumentException(
+                                        "The requested approval step does not exist in this saved workflow."
+                                    )
+                                    require(ActionRiskPolicy.decision(approvedStep.actionKind).required) {
+                                        "This step does not require elevated owner approval; it cannot be approved through this command."
+                                    }
                                 }
                                 resumeProject = savedProject
                                 resumeCheckpoint = decodedCheckpoint
@@ -648,6 +667,7 @@ fun AssistantChatScreen(
                                     }
                                     val workflowResult = brain.workflowOrchestrator.execute(
                                         plan,
+                                        ownerApprovedStepIds = approvedWorkflowStepIds,
                                         sensitivity = sensitivity,
                                         resumeResults = completedStepResults
                                     ) { step ->
@@ -662,6 +682,13 @@ fun AssistantChatScreen(
                                         }
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
                                         lines += ChatLine(nextId++, false, stepText)
+                                        if (step.status == WorkflowStepStatus.NEEDS_APPROVAL) {
+                                            lines += ChatLine(
+                                                nextId++,
+                                                false,
+                                                "EXPLICIT OWNER APPROVAL REQUIRED · To approve only this saved step, send exactly: APPROVE SAVED CREATOR WORKFLOW ${plan.id} STEP ${step.stepId}"
+                                            )
+                                        }
                                         if (step.status == WorkflowStepStatus.SUCCEEDED) {
                                             completedStepResults.removeAll { it.stepId == step.stepId }
                                             completedStepResults += WorkflowStepResult(
