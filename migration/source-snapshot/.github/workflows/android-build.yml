@@ -1,0 +1,285 @@
+name: DEADSHOT AI - Universal Android CI
+
+on:
+  # Automatic CI is paused until the included Actions minutes reset.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build:
+    name: Validate, test and build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+
+      - name: Prepare incoming files and locate Android project
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/universal_project.py prepare \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install pinned SentencePiece tokenizer for DEADSHOT wake phrase
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-input sentencepiece==0.2.1
+
+      - name: Generate DEADSHOT BPE keyword asset from pinned sherpa model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/ci/generate_deadshot_keywords.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle Wake Word, Whisper Tiny and Silero VAD models in the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_qwen_vision_projector.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/bundle_tts_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
+
+      - name: Test CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s "$GITHUB_WORKSPACE/tools/ci" -p 'test_*.py' -v
+
+      - name: Detect Android SDK requirements from Gradle
+        id: sdk-config
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" sdk \
+            --project-root "$PWD" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Install required Android SDK components
+        shell: bash
+        env:
+          COMPILE_SDK: ${{ steps.sdk-config.outputs.compile_sdk }}
+          BUILD_TOOLS: ${{ steps.sdk-config.outputs.build_tools }}
+          MIN_SDK: ${{ steps.sdk-config.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.sdk-config.outputs.target_sdk }}
+          NDK_VERSION: ${{ steps.sdk-config.outputs.ndk_version }}
+          CMAKE_VERSION: ${{ steps.sdk-config.outputs.cmake_version }}
+        run: |
+          set -euo pipefail
+
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            for candidate in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/Android/Sdk"; do
+              if [ -d "$candidate" ]; then SDK="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+            echo "::error::Android SDK directory was not found on this GitHub runner."
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            for candidate in "$SDK"/cmdline-tools/*/bin/sdkmanager "$SDK"/tools/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager was not found. Checked PATH and Android SDK command-line tools."
+            exit 1
+          fi
+
+          echo "Using Android SDK: $SDK"
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "Required Android SDK levels: compileSdk=$COMPILE_SDK, minSdk=$MIN_SDK, targetSdk=$TARGET_SDK"
+          echo "Required native toolchain: NDK=${NDK_VERSION:-not required}, CMake=${CMAKE_VERSION:-not required}"
+
+          # sdkmanager may prompt several times. Keep the sdkmanager exit status
+          # while avoiding a false failure from yes receiving SIGPIPE at EOF.
+          set +o pipefail
+          if yes | "$SDKMANAGER" --licenses >/dev/null; then
+            LICENSE_STATUS=0
+          else
+            LICENSE_STATUS=$?
+          fi
+          set -o pipefail
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "::error::Android SDK license acceptance failed (exit $LICENSE_STATUS)."
+            exit "$LICENSE_STATUS"
+          fi
+
+          PACKAGES=("platform-tools" "platforms;android-${COMPILE_SDK}")
+          if [ -n "$BUILD_TOOLS" ]; then
+            PACKAGES+=("build-tools;${BUILD_TOOLS}")
+          fi
+          if [ -n "$NDK_VERSION" ]; then
+            PACKAGES+=("ndk;${NDK_VERSION}")
+          fi
+          if [ -n "$CMAKE_VERSION" ]; then
+            PACKAGES+=("cmake;${CMAKE_VERSION}")
+          fi
+          "$SDKMANAGER" --install "${PACKAGES[@]}"
+
+          if [ -n "$NDK_VERSION" ] && [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+            echo "::error::Required Android NDK $NDK_VERSION was not installed."
+            exit 1
+          fi
+          if [ -n "$CMAKE_VERSION" ] && [ ! -d "$SDK/cmake/$CMAKE_VERSION" ]; then
+            echo "::error::Required CMake $CMAKE_VERSION was not installed."
+            exit 1
+          fi
+
+          if [ ! -f "$SDK/platforms/android-${COMPILE_SDK}/android.jar" ]; then
+            echo "::error::Required Android platform android-${COMPILE_SDK} was not installed."
+            exit 1
+          fi
+          if [ -n "$BUILD_TOOLS" ] && [ ! -x "$SDK/build-tools/${BUILD_TOOLS}/aapt" ]; then
+            echo "::error::Requested Android Build Tools ${BUILD_TOOLS} were not installed correctly."
+            exit 1
+          fi
+
+      - name: Fetch pinned llama.cpp source for Android local inference
+        shell: bash
+        env:
+          LLAMA_CPP_SHA: 2d69dd657e5ef863759e435e42feed3bcbf01dff
+        run: |
+          set -euo pipefail
+          LLAMA_DIR="$GITHUB_WORKSPACE/.ci/llama.cpp"
+          mkdir -p "$LLAMA_DIR"
+          git -C "$LLAMA_DIR" init
+          git -C "$LLAMA_DIR" remote add origin https://github.com/ggml-org/llama.cpp.git
+          FETCHED=false
+          for attempt in 1 2 3 4 5; do
+            if git -C "$LLAMA_DIR" fetch --depth 1 origin "$LLAMA_CPP_SHA"; then
+              FETCHED=true
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((5 * (2 ** (attempt - 1))))
+              echo "Transient llama.cpp fetch failure (attempt $attempt/5); retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$FETCHED" != "true" ]; then
+            echo "::error::Could not fetch the pinned llama.cpp commit after 5 attempts."
+            exit 1
+          fi
+          git -C "$LLAMA_DIR" checkout --detach FETCH_HEAD
+          test -f "$LLAMA_DIR/CMakeLists.txt"
+          echo "Prepared llama.cpp at $LLAMA_CPP_SHA"
+
+      - name: Validate Android project and Knowledge Foundation JSON
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/ci/universal_project.py" validate \
+            --project-root "$PWD"
+
+      - name: Run unit tests and assemble debug APK
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        env:
+          TMPDIR: ${{ runner.temp }}/deadshot-ai-tmp
+        run: |
+          set -euo pipefail
+          # Source ZIPs may contain wrapper properties but omit the wrapper scripts/JAR.
+          # Generate a complete wrapper with the runner's installed Gradle when needed.
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            if ! command -v gradle >/dev/null 2>&1; then
+              echo "::error::Gradle is unavailable and the source archive has no complete Gradle Wrapper."
+              exit 1
+            fi
+            WRAPPER_URL="$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | head -n1)"
+            WRAPPER_VERSION="${WRAPPER_URL##*gradle-}"
+            WRAPPER_VERSION="${WRAPPER_VERSION%%-*}"
+            if [ -z "$WRAPPER_VERSION" ]; then
+              echo "::error::Could not determine Gradle version from gradle/wrapper/gradle-wrapper.properties."
+              exit 1
+            fi
+            # The exact Gradle distribution is already provisioned by setup-gradle.
+            # Avoid an extra live URL probe here; the wrapper will use the configured pinned URL.
+            gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
+          fi
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+
+      - name: Locate generated debug APK
+        id: apk
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.project_root }}
+        run: |
+          set -euo pipefail
+          # Android projects use both:
+          #   app/build/outputs/apk/debug/app-debug.apk
+          #   app/build/outputs/apk/<flavor>/debug/app-<flavor>-debug.apk
+          # Match any APK below outputs/apk rather than assuming one fixed depth.
+          mapfile -t APKS < <(find -L ./app/build/outputs/apk -type f -name '*.apk' \
+            -path '*/build/outputs/apk/*' \
+            -not -path '*/build/intermediates/*' | sort)
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "::error::Gradle finished but no debug APK was found under build/outputs/apk/."
+            exit 1
+          fi
+          if [ "${#APKS[@]}" -gt 1 ]; then
+            echo "Multiple debug APKs found; selecting the first sorted result: ${APKS[0]}"
+          fi
+          APK_ABS_PATH="$(realpath "${APKS[0]}")"
+          echo "apk_path=$APK_ABS_PATH" >> "$GITHUB_OUTPUT"
+          echo "Found debug APK: $APK_ABS_PATH"
+
+      - name: Verify lean APK payload and embedded asset hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_apk.py --apk "${{ steps.apk.outputs.apk_path }}"
+
+
