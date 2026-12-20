@@ -84,5 +84,6 @@ class OpenScholarlyResearchSkillTest {
         assertTrue(result.isFailure)
         assertTrue(!modelCalled)
         projectsRoot.deleteRecursively()
+        Unit
     }
 }

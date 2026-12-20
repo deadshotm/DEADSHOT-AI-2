@@ -664,7 +664,7 @@ class CreatorMediaEngineTest {
             videoSha256 = "a".repeat(64),
             metadataSha256 = metadata.sha256(),
             visibility = CreatorYouTubeVisibility.PRIVATE,
-            approvedAtEpochMillis = 1234L,
+            approvedAtEpochMillis = System.currentTimeMillis(),
             ownerConfirmed = true
         )
         val request = CreatorYouTubePublishRequest(

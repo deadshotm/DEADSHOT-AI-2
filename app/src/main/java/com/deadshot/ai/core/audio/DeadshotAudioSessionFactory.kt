@@ -235,12 +235,23 @@ object AudioIntelligenceServiceBridge {
 }
 
 /** Creates the local wake/ASR pipeline only after the owner has installed verified assets. */
+/**
+ * Refuse to arm a background microphone session when the local Master Brain is unavailable.
+ * This prevents the wake-word pipeline from accepting commands it cannot answer locally.
+ */
+internal fun requireVoiceMasterBrainReady(brain: DeadshotBrain) {
+    check(brain.health().localModelReady) {
+        "DEADSHOT voice control requires the local Qwen3.5-2B Master Brain. Load the Master Brain before enabling Always-Ready listening."
+    }
+}
+
 class DeadshotAudioSessionFactory(
     private val installer: AudioModelPackInstaller,
     private val asr: OfflineAsrRuntime,
     private val brain: DeadshotBrain,
 ) : AudioIntelligenceSessionFactory {
     override suspend fun create(context: Context, scope: CoroutineScope): Closeable? {
+        requireVoiceMasterBrainReady(brain)
         // All voice model weights are bundled in the APK. First activation copies
         // them into app-private storage and verifies the pinned hashes; it does not
         // prompt the owner for a separate audio-model download.

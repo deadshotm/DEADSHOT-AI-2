@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.ModelRouteResult
 import com.deadshot.ai.core.brain.ModelRouter
+import com.deadshot.ai.core.audio.requireVoiceMasterBrainReady
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,6 +83,24 @@ class ModelRouterIntegrationTest {
 
         assertTrue(route is ModelRouteResult.Available)
         assertEquals("cloud", (route as ModelRouteResult.Available).provider.id)
+    }
+
+    @Test
+    fun alwaysReadyVoiceRequiresLoadedLocalMasterBrain() {
+        val cloudOnlyBrain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(StubProvider("cloud", supportsPersonalData = true)))
+        )
+        val failure = runCatching {
+            requireVoiceMasterBrainReady(cloudOnlyBrain)
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+
+        val localBrain = DeadshotBrain(
+            modelRouter = ModelRouter(listOf(
+                StubProvider("local", supportsPersonalData = true, isLocal = true)
+            ))
+        )
+        requireVoiceMasterBrainReady(localBrain)
     }
 
     @Test
