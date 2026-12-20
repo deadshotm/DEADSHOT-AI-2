@@ -66,3 +66,7 @@ data class BrainHealth(
     val localModelReady: Boolean,
     val optionalOnlineModelReady: Boolean
 )
+
+/** Stable provider failure detail for diagnostics and regression tests. */
+internal fun formatProviderFailure(providerIds: List<String>): String =
+    "All eligible AI providers failed: ${providerIds.joinToString { it }}."

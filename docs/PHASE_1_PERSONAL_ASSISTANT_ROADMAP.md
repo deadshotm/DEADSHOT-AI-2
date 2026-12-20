@@ -65,9 +65,9 @@ Stabilize the single-APK personal assistant before expanding the Content Creatio
 
 ## Consolidated implementation candidate (source-level status)
 
-- **General Jarvis task journal:** Added a bounded (50-entry), Android-Keystore AES-GCM encrypted journal to the shared TaskOrchestrator path. A RUNNING record is written before a skill executes; if that write fails, execution is blocked. A task left RUNNING after process death is marked for owner review and is never automatically replayed. Sensitive-action approval remains enforced by ActionRiskPolicy.
-- **Memory portability:** Added a passphrase-protected portable backup format using PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM. Restore validates the full payload before merging/replacing local encrypted memory. Plaintext export is not provided. The owner must retain the passphrase; it cannot be recovered by the app.
-- **Narration truth-in-advertising:** Current narration uses an installed Android offline TTS voice and locks the selected narrator per channel. Bengali/English availability depends on the device's installed offline voices. Bundled Tiny-Swara/Mithi files remain integrity-checked assets only; they are not an active inference engine and must not be advertised as usable voices.
+- **General Jarvis task journal:** Added a bounded (50-entry), Android-Keystore AES-GCM encrypted journal to the shared TaskOrchestrator path. A RUNNING record is written before a skill executes; if that write fails, execution is blocked. A task left RUNNING after process death is surfaced in History for manual owner review and is never automatically replayed. Sensitive-action approval remains enforced by ActionRiskPolicy.
+- **Memory portability:** Added a passphrase-protected portable backup format using PBKDF2-HMAC-SHA256 (310,000 iterations) and AES-256-GCM. History now exposes encrypted export, validated merge restore and explicitly confirmed replace restore. Restore validates the full payload before changing local memory. Plaintext export is not provided. The owner must retain the passphrase; it cannot be recovered by the app.
+- **Narration truth-in-advertising:** Current narration uses an installed Android offline TTS voice and locks the selected narrator per channel. Bengali/English availability depends on the device's installed offline voices. Tiny-Swara requires an eSpeak-NG Bengali frontend, tokenizer and source-filter waveform adapter; Mithi Tiny requires Android preprocessing/inference beyond its browser-demo ONNX graphs. Neither is currently wired to narration and neither may be advertised as active.
 - **Existing Creator history:** Project-scoped workflow checkpoint/history remains separate from the new general Jarvis task journal; neither should be confused with the other.
 - **No-root device control and screen understanding:** Existing exact command allowlist and explicit owner-requested screen paths remain bounded by Android permissions and secure-window restrictions. This is not universal app control.
 - **Automated checks added:** Unit coverage for task journal execution boundaries and encrypted memory backup round-trip, wrong passphrase, and invalid inputs.
@@ -75,3 +75,10 @@ Stabilize the single-APK personal assistant before expanding the Content Creatio
 ## Acceptance still required
 
 CI can validate compilation, unit tests, lint and APK packaging. It cannot prove microphone/wake-word behavior, installed Bengali/English voice availability, accessibility actions, MediaProjection consent, OEM background survival, thermal throttling, or 6 GB RAM stability. These remain mandatory manual tests on the Infinix HOT 11S before Phase 2 is authorized.
+
+
+## Follow-up implementation notes after Run #86 audit
+
+- Provider exhaustion diagnostics now use a testable provider-ID formatter.
+- CI now runs Android lint with unit tests and debug APK assembly.
+- **Still open:** native Tiny-Swara Android inference; a separate Mithi Tiny Android adapter; workflow approval/resume UI; broader readiness diagnostics; and physical-device acceptance. Compilation alone does not mark these complete.

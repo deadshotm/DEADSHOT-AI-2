@@ -318,7 +318,7 @@ jobs:
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug
 
       - name: Locate generated debug APK
         id: apk

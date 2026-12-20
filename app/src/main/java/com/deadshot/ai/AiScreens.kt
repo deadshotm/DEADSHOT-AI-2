@@ -68,6 +68,8 @@ import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
+import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
+import com.deadshot.ai.core.brain.TaskJournalEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
@@ -1255,10 +1257,12 @@ fun ConversationHistoryScreen(
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val taskJournal = remember(context) { EncryptedTaskExecutionJournal(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val taskEntries = remember { mutableStateListOf<TaskJournalEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
@@ -1271,18 +1275,24 @@ fun ConversationHistoryScreen(
     var mediaArtifacts by remember { mutableStateOf<List<CreatorFinalExportArtifact>>(emptyList()) }
     var loadingMedia by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupText by remember { mutableStateOf("") }
+    var confirmBackupReplace by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         loading = true
         val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val taskResult = runCatchingCancellable { withContext(Dispatchers.IO) { taskJournal.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
+        taskEntries.clear()
+        taskEntries.addAll(taskResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (memoryResult.isFailure || taskResult.isFailure || projectResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: taskResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1314,6 +1324,32 @@ fun ConversationHistoryScreen(
                 }) { Text("DELETE ALL") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } }
+        )
+    }
+
+    if (confirmBackupReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmBackupReplace = false },
+            title = { Text("Replace all local memory?") },
+            text = { Text("This replaces current encrypted memory with the validated backup. Creator projects and task history are not affected.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBackupReplace = false
+                    scope.launch {
+                        val result = runCatchingCancellable {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.restoreEncryptedBackup(backupText, backupPassphrase.toCharArray(), replaceExisting = true)
+                            }
+                        }
+                        status = result.fold(
+                            { count -> "Restored " + count + " memory entries by replacing local memory." },
+                            { error -> "Backup restore failed: " + (error.message ?: "invalid backup") }
+                        )
+                        if (result.isSuccess) reload()
+                    }
+                }) { Text("REPLACE MEMORY") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBackupReplace = false }) { Text("CANCEL") } }
         )
     }
 
@@ -1420,6 +1456,86 @@ fun ConversationHistoryScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
             TextButton(onClick = { showProjects = true }, enabled = !showProjects) { Text("PROJECTS") }
+        }
+        if (!showProjects) {
+            Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("ENCRYPTED MEMORY BACKUP", color = AiText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Portable AES-256-GCM backup. Keep the passphrase safe; DEADSHOT cannot recover it.", color = AiMuted, fontSize = 10.sp)
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it.take(256) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Passphrase (12–256 characters)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && !loading,
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatchingCancellable {
+                                        withContext(Dispatchers.IO) { memoryStore.exportEncryptedBackup(backupPassphrase.toCharArray()) }
+                                    }
+                                    backupText = result.getOrDefault("")
+                                    status = if (result.isSuccess) "Encrypted backup generated. Copy and store the complete backup text safely." else "Backup export failed: " + (result.exceptionOrNull()?.message ?: "storage error")
+                                }
+                            }
+                        ) { Text("EXPORT BACKUP") }
+                    }
+                    OutlinedTextField(
+                        value = backupText,
+                        onValueChange = { backupText = it.take(1_500_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Encrypted backup text · paste to restore") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && backupText.isNotBlank() && !loading,
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatchingCancellable {
+                                        withContext(Dispatchers.IO) {
+                                            memoryStore.restoreEncryptedBackup(backupText, backupPassphrase.toCharArray(), replaceExisting = false)
+                                        }
+                                    }
+                                    status = result.fold(
+                                        { count -> "Merged " + count + " validated memory entries; existing IDs were preserved." },
+                                        { error -> "Backup restore failed: " + (error.message ?: "invalid backup") }
+                                    )
+                                    if (result.isSuccess) reload()
+                                }
+                            }
+                        ) { Text("RESTORE / MERGE") }
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && backupText.isNotBlank() && !loading,
+                            onClick = { confirmBackupReplace = true }
+                        ) { Text("REPLACE ALL") }
+                    }
+                }
+            }
+            if (taskEntries.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("TASK JOURNAL · OWNER REVIEW", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        taskEntries.take(5).forEach { entry ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(entry.status + " · " + entry.skillId + " · " + entry.taskId, color = if (entry.requiresOwnerReviewAfterRestart) Color(0xFFFFC66D) else AiAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text(entry.instruction.take(180), color = AiText, fontSize = 10.sp, maxLines = 2)
+                                Text(
+                                    if (entry.requiresOwnerReviewAfterRestart) "Interrupted by process restart. Review manually; this task will never auto-replay."
+                                    else entry.message,
+                                    color = AiMuted, fontSize = 9.sp, maxLines = 3
+                                )
+                            }
+                        }
+                        if (taskEntries.size > 5) Text("Showing latest five of " + taskEntries.size + " entries.", color = AiMuted, fontSize = 9.sp)
+                    }
+                }
+            }
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
