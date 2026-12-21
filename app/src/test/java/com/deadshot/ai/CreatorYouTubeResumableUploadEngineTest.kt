@@ -231,7 +231,7 @@ class CreatorYouTubeResumableUploadEngineTest {
         try {
             kotlinx.coroutines.runBlocking { engine.upload(approved.id, media) }
             fail("A new session must not be created without fresh owner approval.")
-        } catch (_: IllegalArgumentException) {
+        } catch (_: IllegalStateException) {
             // beginUpload rejects the cleared approval before another network session is created.
         }
         assertEquals(1, sessionCount)
