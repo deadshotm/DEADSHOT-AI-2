@@ -2173,7 +2173,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                         testing = true
                         status = "Testing Gemini API with a public, non-sensitive diagnostic prompt…"
                         scope.launch {
-                            val result = runCatching {
+                            val result = runCatchingCancellable {
                                 runtime.configure("", modelId, allowPersonal)
                                 runtime.testGeminiConnection().getOrThrow()
                             }
