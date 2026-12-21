@@ -17,9 +17,8 @@ class WakeWordFrameBufferTest {
         // consumes each frame before the next capture interval.
         repeat(30) { frameId ->
             assertTrue(buffer.offer(frame(frameId)))
-            val next = buffer.poll()
-            assertNotNull(next)
-            assertFalse(requireNotNull(next).resetRecognizerBefore)
+            val next = requireNotNull(buffer.poll())
+            assertFalse(next.resetRecognizerBefore)
             decoded += sampleId(next.samples)
         }
 
