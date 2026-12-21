@@ -178,9 +178,7 @@ class CreatorYouTubeResumableUploadEngineTest {
             // expected
         }
     }
-}
 
- 
     @Test
     fun expiredServerSessionClearsCheckpointAndRequiresFreshOwnerApproval() {
         val root = temporary.newFolder("expired-session")
@@ -245,3 +243,4 @@ class CreatorYouTubeResumableUploadEngineTest {
         )
         assertEquals(CreatorYouTubeJobState.APPROVED, store.get(approved.id)!!.state)
     }
+}
