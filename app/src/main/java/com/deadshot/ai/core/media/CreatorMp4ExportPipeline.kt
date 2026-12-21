@@ -263,7 +263,9 @@ class CreatorMp4ExportPipeline(
                 audioPeakDbfs = audioQc.peakDbfs,
                 audioRmsDbfs = audioQc.rmsDbfs,
                 audioClippedSamples = audioQc.clippedSampleCount,
-                audioSilentFrames = audioQc.silentFrameCount
+                audioSilentFrames = audioQc.silentFrameCount,
+                audioIntegratedLufs = mastered.after.integratedLufs,
+                audioTruePeakDbtp = mastered.after.truePeakDbtp
             )
             onProgress?.invoke("COMPLETE", 1L, 1L)
             result
