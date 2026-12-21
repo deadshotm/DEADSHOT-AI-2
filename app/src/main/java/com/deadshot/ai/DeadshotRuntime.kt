@@ -211,6 +211,16 @@ class DeadshotRuntime(context: Context) {
         return geminiApiProvider.generate(request).map { it.text }
     }
 
+    /** Runs a real, bounded prompt through the local-only Qwen provider after load. */
+    suspend fun testLocalMasterBrain(): Result<String> {
+        val request = ModelRequest(
+            prompt = "Reply with exactly: DEADSHOT QWEN LOCAL INFERENCE OK.",
+            sensitivity = DataSensitivity.PUBLIC,
+            providerMode = ProviderMode.LOCAL_ONLY
+        )
+        return localModelProvider.generate(request).map { it.text }
+    }
+
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
         if (apiKeyInput.isNotBlank()) configuration.saveApiKey(apiKeyInput)
         check(configuration.hasApiKey()) { "Enter a Gemini API key before connecting the optional cloud provider." }
