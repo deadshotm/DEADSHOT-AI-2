@@ -50,7 +50,7 @@ class EncryptedChatHistoryStore(
         val now = System.currentTimeMillis()
         val normalized = conversation.copy(
             title = conversation.title.trim().take(MAX_TITLE_CHARS).ifBlank { "New conversation" },
-            messages = if (existing != null && existing.messages.size > conversation.messages.size) existing.messages else conversation.messages.takeLast(MAX_MESSAGES),
+            messages = boundedMessages(if (existing != null && existing.messages.size > conversation.messages.size) existing.messages else conversation.messages),
             createdAtEpochMs = existing?.createdAtEpochMs ?: conversation.createdAtEpochMs,
             updatedAtEpochMs = now
         )
@@ -112,6 +112,20 @@ class EncryptedChatHistoryStore(
         }) { "Conversation message is invalid or exceeds the storage limit." }
     }
 
+    private fun boundedMessages(source: List<ChatHistoryMessage>): List<ChatHistoryMessage> {
+        val retained = ArrayDeque<ChatHistoryMessage>()
+        var totalBytes = 0
+        source.takeLast(MAX_MESSAGES).asReversed().forEach { message ->
+            val bounded = message.copy(content = message.content.take(MAX_MESSAGE_CHARS))
+            val byteCount = bounded.content.toByteArray(Charsets.UTF_8).size
+            if (totalBytes + byteCount <= MAX_TOTAL_MESSAGE_BYTES) {
+                retained.addFirst(bounded)
+                totalBytes += byteCount
+            }
+        }
+        return retained.toList()
+    }
+
     private fun write(value: ChatConversation) {
         val messages = JSONArray()
         value.messages.forEach { message ->
@@ -130,7 +144,9 @@ class EncryptedChatHistoryStore(
             .put("updated_at", value.updatedAtEpochMs)
             .put("archived", value.archived)
             .put("deleted_at", value.deletedAtEpochMs ?: JSONObject.NULL)
-        atomicWrite(fileFor(value.id), protector.encrypt(json.toString().toByteArray(Charsets.UTF_8)))
+        val plaintext = json.toString().toByteArray(Charsets.UTF_8)
+        require(plaintext.size <= MAX_PLAINTEXT_BYTES) { "Conversation exceeds the encrypted storage budget." }
+        atomicWrite(fileFor(value.id), protector.encrypt(plaintext))
     }
 
     private fun read(id: String): ChatConversation? = readFile(fileFor(id))
@@ -194,6 +210,8 @@ class EncryptedChatHistoryStore(
         const val MAX_MESSAGES = 40
         const val MAX_TITLE_CHARS = 120
         const val MAX_MESSAGE_CHARS = 5_000
+        const val MAX_TOTAL_MESSAGE_BYTES = 150_000
+        const val MAX_PLAINTEXT_BYTES = 240_000
         const val MAX_FILE_BYTES = 250_000L
     }
 }
