@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import android.Manifest
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -159,6 +161,7 @@ fun AssistantChatScreen(
     var busy by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showPrivacyControls by remember { mutableStateOf(false) }
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
@@ -1125,10 +1128,10 @@ fun AssistantChatScreen(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DeadshotOrb(
                     state = when {
@@ -1138,12 +1141,27 @@ fun AssistantChatScreen(
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
                         else -> "READY"
                     },
-                    compact = lines.isNotEmpty()
+                    compact = true
                 )
-                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("DEADSHOT", color = AiText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                    Text("PERSONAL AI · \${if (brainHealth.localModelReady) "LOCAL READY" else "CONNECTING"}", color = AiMuted, fontSize = 9.sp)
+                }
+                TextButton(onClick = {
+                    lines.clear()
+                    pendingApprovals.clear()
+                    draft = ""
+                    activeConversationId = UUID.randomUUID().toString()
+                    conversationLoaded = true
+                    historySaveStatus = ""
+                }) { Text("NEW CHAT") }
+                TextButton(onClick = { showMemory = true }) { Text("MEMORY") }
             }
-            Text(providerStatus, color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            Text(
+                providerStatus,
+                color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                fontSize = 9.sp
+            )
             if (!qwenRuntime.isModelLoaded) {
                 Text(
                     "Qwen engine: $qwenEngineStateName",
@@ -1168,26 +1186,73 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (lines.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("What can I help you with?", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Ask a question, plan a task, or talk to your local Master Brain.", color = AiMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
                 items(lines, key = { it.id }) { line ->
-                    Card(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
+                        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(0.90f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isUser) Color(0xFF173B65) else AiPanel
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                Text(
+                                    if (line.isUser) "YOU" else "DEADSHOT",
+                                    color = if (line.isUser) Color(0xFFB9D9FF) else AiAccent,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(line.text, color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+                                if (!line.isUser) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("DEADSHOT response", line.text))
+                                        }) { Text("COPY") }
+                                        TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
+                if (busy) item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AiPanel),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LinearProgressIndicator(Modifier.weight(1f))
+                            Text("Thinking…", color = AiMuted, fontSize = 11.sp)
+                        }
+                    }
+                }
                 items(pendingApprovals, key = { it.id }) { approval ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1286,23 +1351,39 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { showPrivacyControls = !showPrivacyControls }) {
+                    Text(if (showPrivacyControls) "HIDE PRIVACY OPTIONS" else "PRIVACY & MEMORY")
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
+            if (showPrivacyControls) {
+                Column(
+                    Modifier.fillMaxWidth().background(AiPanel, RoundedCornerShape(14.dp)).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = publicPrompt, onCheckedChange = {
+                            publicPrompt = it
+                            if (it) localOnlyPrompt = false
+                        })
+                        Text("Public / non-sensitive prompt", color = AiMuted, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = localOnlyPrompt, onCheckedChange = {
+                            localOnlyPrompt = it
+                            if (it) publicPrompt = false
+                        })
+                        Text("Keep this request on this device only", color = AiMuted, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
+                        Text("Save this exchange to encrypted memory", color = AiMuted, fontSize = 11.sp)
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -1311,8 +1392,9 @@ fun AssistantChatScreen(
                     modifier = Modifier.weight(1f),
                     enabled = !busy,
                     placeholder = { Text("Message DEADSHOT…") },
-                    minLines = 2,
+                    minLines = 1,
                     maxLines = 5,
+                    shape = RoundedCornerShape(22.dp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
