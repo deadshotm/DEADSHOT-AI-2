@@ -1064,7 +1064,7 @@ fun CreatorTimelinePreviewScreen(
         }
 
         finalFile?.takeIf { it.isFile }?.let { file ->
-            CreatorYouTubePublishPanel(projectValue, evidenceRecords, file)
+            projectValue?.let { project -> CreatorYouTubePublishPanel(project, evidenceRecords, file) }
         }
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
