@@ -173,29 +173,31 @@ fun AssistantChatScreen(
         if (snapshotLines.none { it.isUser }) return
         scope.launch {
             conversationSaveMutex.withLock {
-                runCatchingCancellable {
-                withContext(Dispatchers.IO) {
-                    val messages = snapshotLines.takeLast(40).map { line ->
-                        ChatHistoryMessage(
-                            id = "m-${line.id}",
-                            role = if (line.isUser) "user" else "assistant",
-                            content = line.text.take(5_000),
-                            includeInModelContext = line.includeInModelContext
+                val saveResult = runCatchingCancellable {
+                    withContext(Dispatchers.IO) {
+                        val messages = snapshotLines.takeLast(40).map { line ->
+                            ChatHistoryMessage(
+                                id = "m-${line.id}",
+                                role = if (line.isUser) "user" else "assistant",
+                                content = line.text.take(5_000),
+                                includeInModelContext = line.includeInModelContext
+                            )
+                        }
+                        val title = snapshotLines.firstOrNull { it.isUser }?.text
+                            ?.replace(Regex("\\s+"), " ")?.take(72).orEmpty().ifBlank { "New conversation" }
+                        chatHistoryStore.upsert(
+                            ChatConversation(
+                                id = conversationId,
+                                title = title,
+                                messages = messages,
+                                createdAtEpochMs = System.currentTimeMillis(),
+                                updatedAtEpochMs = System.currentTimeMillis()
+                            )
                         )
                     }
-                    val title = snapshotLines.firstOrNull { it.isUser }?.text
-                        ?.replace(Regex("\\s+"), " ")?.take(72).orEmpty().ifBlank { "New conversation" }
-                    chatHistoryStore.upsert(
-                        ChatConversation(
-                            id = conversationId,
-                            title = title,
-                            messages = messages,
-                            createdAtEpochMs = System.currentTimeMillis(),
-                            updatedAtEpochMs = System.currentTimeMillis()
-                        )
-                    )
                 }
-                }
+                saveResult.onSuccess { historySaveStatus = "Chat history saved securely on this device." }
+                    .onFailure { failure -> historySaveStatus = "Chat history save failed: " + (failure.message ?: "storage error") }
             }
         }
     }
@@ -1329,6 +1331,8 @@ fun AssistantChatScreen(
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
+            }            if (historySaveStatus.isNotBlank()) {
+                Text(historySaveStatus, color = if (historySaveStatus.contains("failed", true)) Color(0xFFFFC66D) else AiMuted, fontSize = 9.sp)
             }
             Text(
                 "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
