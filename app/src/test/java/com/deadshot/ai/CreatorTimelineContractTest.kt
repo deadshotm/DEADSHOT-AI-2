@@ -435,3 +435,45 @@ class CreatorTimelineContractTest {
     }
 
 }
+
+    @Test
+    fun structuredChartAndMapPayloadsRoundTripThroughTimelineCodec() {
+        val base = validProject()
+        val chartClip = base.clips.first { it.id == "venus-visual" }
+            .copy(visualTreatment = CreatorVisualTreatment.ANIMATED_CHART, assetIds = emptyList())
+        val chart = base.copy(
+            clips = base.clips.map { if (it.id == chartClip.id) chartClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = chartClip.id,
+                title = "Surface temperature",
+                subtitle = "Owner-reviewed source values",
+                sourceClaimId = "claim-venus-temperature",
+                chartType = com.deadshot.ai.core.media.CreatorChartType.BAR,
+                chartPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorChartPoint("Surface", 735.0),
+                    com.deadshot.ai.core.media.CreatorChartPoint("Cloud layer", 390.0)
+                )
+            ))
+        )
+        val encodedChart = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(chart)
+        val decodedChart = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedChart)
+        assertTrue(chart == decodedChart)
+
+        val mapClip = chartClip.copy(visualTreatment = CreatorVisualTreatment.ANIMATED_MAP)
+        val map = base.copy(
+            clips = base.clips.map { if (it.id == mapClip.id) mapClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = mapClip.id,
+                title = "Mission track",
+                subtitle = "Coordinate path supplied by reviewed source data",
+                sourceClaimId = "claim-venus-temperature",
+                mapPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorMapPoint("Entry", 12.1, 45.2),
+                    com.deadshot.ai.core.media.CreatorMapPoint("Peak", 14.3, 46.8)
+                )
+            ))
+        )
+        val encodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(map)
+        val decodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedMap)
+        assertTrue(map == decodedMap)
+    }
