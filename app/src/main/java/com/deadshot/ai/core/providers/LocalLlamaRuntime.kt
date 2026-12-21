@@ -42,6 +42,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
     // load, unload, inference and the final model-file replacement.
     private val modelFileMutex = Mutex()
     private val engineMutex = Mutex()
+    private val nativeDiagnostics = LlamaNativeDiagnostics()
 
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
@@ -503,7 +504,22 @@ class LocalLlamaRuntime private constructor(context: Context) {
             )
         }
         nativeEngineInitialized = true
-        engine.loadModel(model.absolutePath)
+        try {
+            engine.loadModel(model.absolutePath)
+        } catch (error: Exception) {
+            val nativeLog = runCatching { nativeDiagnostics.getLastNativeLog().trim() }.getOrDefault("")
+            val detail = buildString {
+                append("llama.cpp could not load the verified GGUF model. ")
+                append(error.message ?: error.javaClass.simpleName)
+                if (nativeLog.isNotBlank()) {
+                    append("\\n\\nNative llama.cpp loader log:\\n")
+                    append(nativeLog.takeLast(7000))
+                } else {
+                    append("\\nNative loader did not expose a warning/error log. Check ABI, model architecture support, quantization and available RAM.")
+                }
+            }
+            throw IllegalStateException(detail, error)
+        }
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen3.5-2B. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +
