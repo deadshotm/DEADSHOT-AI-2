@@ -9,7 +9,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import com.deadshot.ai.core.research.CreatorResearchEvidence
+import com.deadshot.ai.core.workflow.youtubeDescription
 import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
 import java.io.File
 import java.io.FileOutputStream
