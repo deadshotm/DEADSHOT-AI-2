@@ -61,7 +61,7 @@ The application ID and signing fingerprint must match the installed APK. A succe
 - Video and top-level comment list methods now return a `CreatorYouTubePage` with `nextPageToken` and `totalResults`; the dashboard must request subsequent pages until the token is null.
 - Playlist API coverage includes paginated listing, creation, editing, deletion, adding videos and removing playlist items; all mutations use distinct exact-payload owner approvals.
 - New video uploads are staged as **private**. Public/unlisted visibility is a separate owner-approved operation; scheduling rejects malformed or past UTC timestamps.
-- The resumable coordinator is constructed by `DeadshotRuntime`; the publishing UI/orchestrator still needs to call it instead of the legacy one-shot `uploadVideo` method. Live OAuth/account upload and target-device acceptance remain pending. Expired sessions stop safely rather than silently creating a possible duplicate video.
+- The resumable coordinator is constructed by `DeadshotRuntime`; the publishing UI/orchestrator still needs to call it instead of the legacy one-shot `uploadVideo` method. Live OAuth/account upload and target-device acceptance remain pending. Expired sessions clear their saved capability and require a fresh exact-content owner approval before a new session can be created.
 
 
 ## Studio audio integration status
