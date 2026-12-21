@@ -2262,6 +2262,23 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         "Qwen text Master Brain is active. Android Native Screen Reader uses OCR + Accessibility separately.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            operationMessage = "Running a real local-only Qwen inference self-test…"
+                            scope.launch {
+                                val result = runtime.testLocalMasterBrain()
+                                operationMessage = result.fold(
+                                    onSuccess = { "QWEN LOCAL INFERENCE PASSED · ${it.take(100)}" },
+                                    onFailure = { "QWEN LOCAL INFERENCE FAILED · ${it.message ?: "Native model inference failed."}" }
+                                )
+                                busy = false
+                                refresh++
+                            }
+                        }
+                    ) { Text(if (busy) "TESTING QWEN…" else "TEST QWEN INFERENCE") }
                 }
             }
         }
