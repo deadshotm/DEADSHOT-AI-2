@@ -162,14 +162,15 @@ class CreatorMp4PreviewPipeline(
             }
 
             onProgress?.invoke("PREVIEW MASTER", 0L, mixed.dataBytes * 2L)
-            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+            val mastered = CreatorPcmLoudnessMaster().masterToWav(
                 source = wav,
                 destination = masteredWav,
-                targetPeakDbfs = -1.0f,
+                targetLufs = -14.0,
+                truePeakCeilingDbtp = -1.0,
                 checkActive = { context.ensureActive() },
                 onProgress = { done, total -> onProgress?.invoke("PREVIEW MASTER", done, total) }
             )
-            require(mastered.peakAfter <= 0.90f) { "Peak mastering failed to keep the preview mix below the requested ceiling." }
+            require(mastered.after.truePeakDbtp <= -0.90) { "Preview mastering did not meet the requested true-peak ceiling." }
             val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
             require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
                 "Preview audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
