@@ -730,6 +730,10 @@ fun CreatorTimelinePreviewScreen(
                     )
                 }
                 finalFile = savedFinal.file
+                shortFiles = emptyList()
+                thumbnailFiles = emptyList()
+                metadataFile = null
+                deliveryZip = null
                 stage = "Final MP4 passed independent media QA · ${savedFinal.qaChecks.size} checks · SHA-256 ${savedFinal.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
@@ -1230,8 +1234,10 @@ fun CreatorTimelinePreviewScreen(
         }
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
-            body = if (finalFile?.isFile == true) {
-                "Final documentary is ready locally and passed independent media QA. The delivery ZIP is still on hold until exactly three separately rendered Shorts, one metadata/references TXT and three or five thumbnail files are generated and validated. YouTube upload remains a separate owner-approved action."
+            body = if (deliveryZip?.isFile == true) {
+                "The final documentary, exactly three Shorts, metadata/references TXT and ${thumbnailFiles.size} thumbnails are packaged in a verified delivery ZIP. YouTube upload remains a separate owner-approved action."
+            } else if (finalFile?.isFile == true) {
+                "Final documentary passed independent media QA. Generate and verify the three Shorts, metadata/references TXT and thumbnail options to unlock the exact delivery ZIP. YouTube upload remains a separate owner-approved action."
             } else {
                 "After final render and independent QA, the system must still generate and validate the three Shorts, metadata/references TXT and thumbnail options before the exact delivery ZIP can be built. Upload and publication must wait for your explicit approval."
             },
