@@ -434,7 +434,6 @@ class CreatorTimelineContractTest {
         assertTrue(report.warnings.any { it.code == "NARRATION_BEAT_EVIDENCE_NOT_LINKED" })
     }
 
-}
 
     @Test
     fun structuredChartAndMapPayloadsRoundTripThroughTimelineCodec() {
@@ -477,3 +476,54 @@ class CreatorTimelineContractTest {
         val decodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedMap)
         assertTrue(map == decodedMap)
     }
+
+    @Test
+    fun audioMixSettingsRoundTripThroughTimelineCodec() {
+        val base = validProject()
+        val music = CreatorTimelineClip(
+            id = "music-bed",
+            track = CreatorTimelineTrack.MUSIC,
+            startFrame = 0,
+            durationFrames = 100,
+            assetIds = listOf("asset-venus"),
+            audioGain = 1.5f,
+            audioFadeInFrames = 12,
+            audioFadeOutFrames = 18
+        )
+        val project = base.copy(clips = base.clips + music)
+        val decoded = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(
+            com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(project)
+        )
+        assertTrue(project == decoded)
+    }
+
+    @Test
+    fun invalidAudioGainAndOverlappingFadesBlockPreview() {
+        val base = validProject()
+        val badGain = base.copy(clips = base.clips + CreatorTimelineClip(
+            id = "bad-gain",
+            track = CreatorTimelineTrack.MUSIC,
+            startFrame = 0,
+            durationFrames = 100,
+            assetIds = listOf("asset-venus"),
+            audioGain = Float.NaN
+        ))
+        val gainReport = CreatorTimelineValidator.validate(badGain, trust)
+        assertFalse(gainReport.mayRenderPreview)
+        assertTrue(gainReport.blockers.any { it.code == "AUDIO_GAIN_INVALID" })
+
+        val badFade = base.copy(clips = base.clips + CreatorTimelineClip(
+            id = "bad-fade",
+            track = CreatorTimelineTrack.AMBIENCE,
+            startFrame = 0,
+            durationFrames = 100,
+            assetIds = listOf("asset-venus"),
+            audioFadeInFrames = 70,
+            audioFadeOutFrames = 40
+        ))
+        val fadeReport = CreatorTimelineValidator.validate(badFade, trust)
+        assertFalse(fadeReport.mayRenderPreview)
+        assertTrue(fadeReport.blockers.any { it.code == "AUDIO_FADE_RANGE_INVALID" })
+    }
+
+}

@@ -111,8 +111,9 @@ class CreatorYouTubePublishJobStoreTest {
         store.saveDraft(job())
         val first = approval()
         store.approve("youtube-job-001", first)
-        val refreshed = approval().copy(approvedAtEpochMillis = System.currentTimeMillis() + 100L,
-            expiresAtEpochMillis = System.currentTimeMillis() + 8L * 60L * 1000L)
+        val refreshedAt = System.currentTimeMillis()
+        val refreshed = first.copy(approvedAtEpochMillis = refreshedAt - 100L,
+            expiresAtEpochMillis = refreshedAt + 8L * 60L * 1000L)
         val afterRefresh = store.approve("youtube-job-001", refreshed)
         assertEquals(CreatorYouTubeJobState.APPROVED, afterRefresh.state)
         assertEquals(refreshed, afterRefresh.approval)

@@ -66,7 +66,10 @@ object CreatorTimelineProjectCodec {
                 .put("narration_role", clip.narrationRole?.name ?: JSONObject.NULL)
                 .put("attribution", clip.attribution ?: JSONObject.NULL)
                 .put("headline_text", clip.headlineText ?: JSONObject.NULL)
-                .put("supporting_text", clip.supportingText ?: JSONObject.NULL))
+                .put("supporting_text", clip.supportingText ?: JSONObject.NULL)
+                .put("audio_gain", clip.audioGain.toDouble())
+                .put("audio_fade_in_frames", clip.audioFadeInFrames)
+                .put("audio_fade_out_frames", clip.audioFadeOutFrames))
         }
 
         val dataVisuals = JSONArray()
@@ -173,7 +176,10 @@ object CreatorTimelineProjectCodec {
                     ?.let { enumValueOf<CreatorNarrationRole>(it) },
                 attribution = item.nullableString("attribution"),
                 headlineText = item.nullableString("headline_text"),
-                supportingText = item.nullableString("supporting_text")
+                supportingText = item.nullableString("supporting_text"),
+                audioGain = if (item.has("audio_gain")) item.getDouble("audio_gain").toFloat() else 1f,
+                audioFadeInFrames = item.optLong("audio_fade_in_frames", 0L),
+                audioFadeOutFrames = item.optLong("audio_fade_out_frames", 0L)
             )
         }
 
