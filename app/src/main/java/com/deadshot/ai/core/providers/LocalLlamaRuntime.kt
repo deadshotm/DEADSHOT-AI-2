@@ -490,8 +490,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
         if (initialized is InferenceEngine.State.Error) {
+            val libraryFile = File(appContext.applicationInfo.nativeLibraryDir, "libai-chat.so")
+            val nativeReason = initialized.exception.cause?.message
+                ?: initialized.exception.message
+                ?: initialized.exception.javaClass.simpleName
             throw IllegalStateException(
-                "Native llama.cpp initialization failed. Restart DEADSHOT and try again; if it repeats, the phone build may be incompatible.",
+                "Native llama.cpp initialization failed: $nativeReason. " +
+                    "JNI library present=${libraryFile.isFile}; native library directory=${appContext.applicationInfo.nativeLibraryDir}; " +
+                    "device ABIs=${android.os.Build.SUPPORTED_ABIS.joinToString()}. " +
+                    "This happens before the verified GGUF is loaded. Fully stop DEADSHOT from Android App Info and reopen it; if this repeats, send this complete diagnostic so the native APK/ABI can be corrected.",
                 initialized.exception
             )
         }
