@@ -48,6 +48,7 @@ class CreatorPcmLoudnessMaster {
             val hopFrames = maxOf(1, rate * HOP_MILLIS / 1_000)
             val ring = Array(channels) { DoubleArray(blockFrames) }
             val rolling = DoubleArray(channels)
+            val coefficients = kWeighting(format.sampleRate)
             val filters = Array(channels) { Array(2) { Biquad() } }
             val blocks = ArrayList<Double>()
             var peak = 0.0
@@ -59,8 +60,8 @@ class CreatorPcmLoudnessMaster {
                 for (channel in 0 until channels) {
                     val sample = reader.sampleAt(sampleFrame, channel).toDouble()
                     peak = maxOf(peak, abs(sample))
-                    val shelf = filters[channel][0].process(sample, K_SHELF)
-                    val weighted = filters[channel][1].process(shelf, K_RLB)
+                    val shelf = filters[channel][0].process(sample, coefficients.first)
+                    val weighted = filters[channel][1].process(shelf, coefficients.second)
                     val power = weighted * weighted
                     val slot = (sampleFrame % blockFrames).toInt()
                     rolling[channel] += power - ring[channel][slot]
@@ -116,7 +117,7 @@ class CreatorPcmLoudnessMaster {
             require(before.integratedLufs.isFinite()) { "The source is silent; loudness mastering is not possible." }
             val loudnessGain = targetLufs - before.integratedLufs
             val peakGain = truePeakCeilingDbtp - before.truePeakDbtp
-            val applied = min(maxGainDb, min(loudnessGain, peakGain)).coerceAtMost(maxGainDb)
+            val applied = min(maxGainDb, min(loudnessGain, peakGain - TRUE_PEAK_SAFETY_DB))
             val linearGain = 10.0.pow(applied / 20.0).toFloat()
             val output = destination.canonicalFile
             require(output != input.file) { "Master output cannot overwrite its source." }
@@ -232,6 +233,40 @@ class CreatorPcmLoudnessMaster {
         }
     }
 
+    private fun kWeighting(sampleRate: Int): Pair<DoubleArray, DoubleArray> {
+        val shelfGainDb = 3.999843853973347
+        val shelfFrequency = 1_681.974450955533
+        val shelfQ = 0.7071752369554196
+        val w0 = 2.0 * PI * shelfFrequency / sampleRate
+        val cosine = cos(w0)
+        val alpha = sin(w0) / (2.0 * shelfQ)
+        val amplitude = 10.0.pow(shelfGainDb / 40.0)
+        val rootAmplitude = sqrt(amplitude)
+        val shelfA0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + 2.0 * rootAmplitude * alpha
+        val shelf = doubleArrayOf(
+            amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + 2.0 * rootAmplitude * alpha) / shelfA0,
+            -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine) / shelfA0,
+            amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - 2.0 * rootAmplitude * alpha) / shelfA0,
+            2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine) / shelfA0,
+            ((amplitude + 1.0) - (amplitude - 1.0) * cosine - 2.0 * rootAmplitude * alpha) / shelfA0
+        )
+
+        val highPassFrequency = 38.13547087602444
+        val highPassQ = 0.5003270373238773
+        val hpW0 = 2.0 * PI * highPassFrequency / sampleRate
+        val hpCosine = cos(hpW0)
+        val hpAlpha = sin(hpW0) / (2.0 * highPassQ)
+        val hpA0 = 1.0 + hpAlpha
+        val highPass = doubleArrayOf(
+            ((1.0 + hpCosine) / 2.0) / hpA0,
+            (-(1.0 + hpCosine)) / hpA0,
+            ((1.0 + hpCosine) / 2.0) / hpA0,
+            (-2.0 * hpCosine) / hpA0,
+            (1.0 - hpAlpha) / hpA0
+        )
+        return shelf to highPass
+    }
+
     private companion object {
         const val BLOCK_MILLIS = 400
         const val HOP_MILLIS = 100
@@ -241,8 +276,6 @@ class CreatorPcmLoudnessMaster {
         const val SINC_RADIUS = 6
         const val BLOCK_BYTES = 32 * 1024
         const val CHECK_INTERVAL_FRAMES = 16_384L
-        // BS.1770 K-weighting coefficients for 48 kHz (pre-filter shelf, then RLB high-pass).
-        val K_SHELF = doubleArrayOf(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585)
-        val K_RLB = doubleArrayOf(1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621)
+        const val TRUE_PEAK_SAFETY_DB = 0.05
     }
 }
