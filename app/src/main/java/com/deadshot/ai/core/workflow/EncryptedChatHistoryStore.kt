@@ -50,7 +50,7 @@ class EncryptedChatHistoryStore(
         val now = System.currentTimeMillis()
         val normalized = conversation.copy(
             title = conversation.title.trim().take(MAX_TITLE_CHARS).ifBlank { "New conversation" },
-            messages = conversation.messages.takeLast(MAX_MESSAGES),
+            messages = if (existing != null && existing.messages.size > conversation.messages.size) existing.messages else conversation.messages.takeLast(MAX_MESSAGES),
             createdAtEpochMs = existing?.createdAtEpochMs ?: conversation.createdAtEpochMs,
             updatedAtEpochMs = now
         )
@@ -191,9 +191,9 @@ class EncryptedChatHistoryStore(
 
     private companion object {
         const val MAX_CONVERSATIONS = 100
-        const val MAX_MESSAGES = 200
+        const val MAX_MESSAGES = 40
         const val MAX_TITLE_CHARS = 120
-        const val MAX_MESSAGE_CHARS = 20_000
-        const val MAX_FILE_BYTES = 4_500_000L
+        const val MAX_MESSAGE_CHARS = 5_000
+        const val MAX_FILE_BYTES = 250_000L
     }
 }
