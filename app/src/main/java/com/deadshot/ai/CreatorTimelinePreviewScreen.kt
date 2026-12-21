@@ -173,6 +173,10 @@ fun CreatorTimelinePreviewScreen(
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var assetDescriptionText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
+    var shortFiles by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var thumbnailFiles by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var metadataFile by remember(projectId) { mutableStateOf<File?>(null) }
+    var deliveryZip by remember(projectId) { mutableStateOf<File?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
     var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
