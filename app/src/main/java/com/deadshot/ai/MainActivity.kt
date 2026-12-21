@@ -214,7 +214,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
         Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Security", "security", "◇"),
+        Triple("Analytics", "analytics", "▥")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
@@ -302,6 +303,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         nav.navigate("creator-preview/$projectId")
                     }
                 )
+            }
+            composable("analytics") {
+                CreatorYouTubeAnalyticsScreen(runtime = runtime, onBack = { nav.popBackStack() })
             }
             composable("research-evidence") {
                 CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
