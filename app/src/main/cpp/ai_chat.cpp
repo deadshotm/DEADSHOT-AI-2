@@ -48,15 +48,33 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
     // Set llama log handler to Android
     llama_log_set(aichat_android_log_callback, nullptr);
 
-    // Loading all CPU backend variants
-    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
-    LOGi("Loading backends from %s", path_to_backend);
-    ggml_backend_load_all_from_path(path_to_backend);
-    env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
-
-    // Initialize backends
+    // CPU backend is statically linked into libai-chat.so for Android.
+    // Do not depend on dynamically loaded ggml backend plugins being copied
+    // into ApplicationInfo.nativeLibraryDir by the APK packager.
+    (void) env;
+    (void) nativeLibDir;
     llama_backend_init();
-    LOGi("Backend initiated; Log handler set.");
+
+    bool cpu_backend_registered = false;
+    const size_t backend_count = ggml_backend_reg_count();
+    for (size_t index = 0; index < backend_count; ++index) {
+        auto *backend = ggml_backend_reg_get(index);
+        const char *backend_name = ggml_backend_reg_name(backend);
+        LOGi("Registered GGML backend: %s", backend_name ? backend_name : "(unnamed)");
+        if (backend_name && std::string(backend_name) == "CPU") {
+            cpu_backend_registered = true;
+        }
+    }
+    if (!cpu_backend_registered) {
+        LOGe("llama.cpp initialized without a registered CPU backend");
+        jclass exception_class = env->FindClass("java/lang/IllegalStateException");
+        if (exception_class != nullptr) {
+            env->ThrowNew(exception_class,
+                "llama.cpp CPU backend is missing from this APK. The native runtime cannot load Qwen.");
+        }
+        return;
+    }
+    LOGi("GGML CPU backend initialized successfully (%zu registered backends).", backend_count);
 }
 
 extern "C"
