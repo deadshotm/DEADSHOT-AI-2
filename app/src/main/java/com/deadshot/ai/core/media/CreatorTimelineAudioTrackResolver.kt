@@ -15,6 +15,8 @@ object CreatorTimelineAudioTrackResolver {
     private const val MUSIC_BASE_GAIN = 0.22f
     private const val AMBIENCE_BASE_GAIN = 0.30f
     private const val SFX_BASE_GAIN = 0.40f
+    private val LONG_MIN = BigInteger.valueOf(Long.MIN_VALUE)
+    private val LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE)
 
     fun resolve(project: CreatorTimelineProject, assetLibrary: CreatorTrustedAssetLibrary,
                 outputSampleRate: Int = DEFAULT_OUTPUT_SAMPLE_RATE): List<CreatorResolvedTimelineAudioStem> {
@@ -92,6 +94,10 @@ object CreatorTimelineAudioTrackResolver {
         val denominator = BigInteger.valueOf(fpsNumerator.toLong())
         val numerator = BigInteger.valueOf(frames).multiply(BigInteger.valueOf(sampleRate.toLong()))
             .multiply(BigInteger.valueOf(fpsDenominator.toLong()))
-        return numerator.add(denominator.divide(BigInteger.valueOf(2L))).divide(denominator).longValueExact()
+        val rounded = numerator.add(denominator.divide(BigInteger.valueOf(2L))).divide(denominator)
+        require(rounded >= LONG_MIN && rounded <= LONG_MAX) {
+            "Audio sample position exceeds the supported Long range."
+        }
+        return rounded.toLong()
     }
 }
