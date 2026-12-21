@@ -75,6 +75,34 @@ data class CreatorTimelineClip(
     val supportingText: String? = null
 )
 
+enum class CreatorChartType { LINE, BAR }
+
+data class CreatorChartPoint(
+    val label: String,
+    val value: Double
+)
+
+data class CreatorMapPoint(
+    val label: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+/**
+ * Source-linked, typed data used by a single chart/map clip.
+ * Numeric values and coordinates must come from the host-reviewed evidence ledger;
+ * the scene-planning model is not allowed to invent or silently fill them.
+ */
+data class CreatorTimelineDataVisual(
+    val clipId: String,
+    val title: String,
+    val subtitle: String,
+    val sourceClaimId: String,
+    val chartType: CreatorChartType? = null,
+    val chartPoints: List<CreatorChartPoint> = emptyList(),
+    val mapPoints: List<CreatorMapPoint> = emptyList()
+)
+
 data class CreatorTimelineProject(
     val id: String,
     val title: String,
@@ -83,7 +111,8 @@ data class CreatorTimelineProject(
     val primaryNarratorId: String,
     val narrationBeats: List<CreatorNarrationBeat>,
     val assets: List<CreatorTimelineAsset>,
-    val clips: List<CreatorTimelineClip>
+    val clips: List<CreatorTimelineClip>,
+    val dataVisuals: List<CreatorTimelineDataVisual> = emptyList()
 )
 
 /**
@@ -121,6 +150,11 @@ object CreatorTimelineValidator {
     private const val MAX_LONG_EDGE = 2_560
     private const val MAX_SHORT_EDGE = 1_440
     private const val MAX_FRAME_RATE = 60.0
+    private const val MAX_DATA_VISUALS = 2_000
+    private const val MIN_CHART_POINTS = 2
+    private const val MAX_CHART_POINTS = 24
+    private const val MIN_MAP_POINTS = 2
+    private const val MAX_MAP_POINTS = 50
     private val SHA256_PATTERN = Regex("^[a-fA-F0-9]{64}$")
     private val NON_STATIC_VISUALS = CreatorVisualTreatment.values().filter {
         it != CreatorVisualTreatment.STATIC_IMAGE
@@ -214,6 +248,17 @@ object CreatorTimelineValidator {
             blocker("CLIP_IDS_INVALID", project.id, "Clip IDs must be non-empty and unique.")
         }
 
+        if (project.dataVisuals.size > MAX_DATA_VISUALS) {
+            blocker("DATA_VISUAL_COUNT_EXCEEDED", project.id, "Timeline contains too many structured data visuals.")
+        }
+        val dataVisualsByClip = project.dataVisuals.associateBy { it.clipId }
+        if (dataVisualsByClip.size != project.dataVisuals.size) {
+            blocker("DATA_VISUAL_CLIP_DUPLICATE", project.id, "Each chart/map clip may have exactly one structured data payload.")
+        }
+        (project.dataVisuals.map { it.clipId }.toSet() - clipIds.toSet()).forEach {
+            blocker("DATA_VISUAL_CLIP_UNKNOWN", it, "Structured data payload references an unknown clip.")
+        }
+
         project.clips.forEach { clip ->
             if ((clip.headlineText?.length ?: 0) > 160) {
                 blocker("CLIP_HEADLINE_TOO_LONG", clip.id, "Visible clip headlines must be at most 160 characters.")
@@ -256,16 +301,47 @@ object CreatorTimelineValidator {
                 ) {
                     blocker("MOTION_DESCRIPTION_MISSING", clip.id, "Moving visuals require an explicit motion direction.")
                 }
-                if (clip.visualTreatment == CreatorVisualTreatment.ANIMATED_CHART ||
-                    clip.visualTreatment == CreatorVisualTreatment.ANIMATED_MAP
-                ) {
-                    warning(
-                        "VISUAL_RENDERER_PLACEHOLDER",
-                        clip.id,
-                        "Chart/map treatments still render a data-required placeholder. They may appear in a review preview but must block final export until a real structured-data renderer is implemented."
-                    )
+                val dataVisual = dataVisualsByClip[clip.id]
+                when (clip.visualTreatment) {
+                    CreatorVisualTreatment.ANIMATED_CHART -> {
+                        if (dataVisual == null) {
+                            blocker("DATA_VISUAL_PAYLOAD_MISSING", clip.id, "Chart clips require a source-linked structured chart dataset.")
+                        } else {
+                            if (dataVisual.title.isBlank() || dataVisual.sourceClaimId.isBlank() ||
+                                dataVisual.sourceClaimId !in clip.claimIds
+                            ) blocker("CHART_SOURCE_LINK_INVALID", clip.id, "Chart title and source claim must be present and linked to this visual clip.")
+                            if (dataVisual.chartType == null || dataVisual.chartPoints.size !in MIN_CHART_POINTS..MAX_CHART_POINTS ||
+                                dataVisual.mapPoints.isNotEmpty()
+                            ) blocker("CHART_DATA_INVALID", clip.id, "Charts require LINE or BAR style and 2–24 chart points only.")
+                            if (dataVisual.chartPoints.any { it.label.isBlank() || !it.value.isFinite() } ||
+                                dataVisual.chartPoints.map { it.label }.distinct().size != dataVisual.chartPoints.size
+                            ) blocker("CHART_POINTS_INVALID", clip.id, "Chart labels must be unique/non-empty and values finite.")
+                        }
+                    }
+                    CreatorVisualTreatment.ANIMATED_MAP -> {
+                        if (dataVisual == null) {
+                            blocker("DATA_VISUAL_PAYLOAD_MISSING", clip.id, "Map clips require source-linked coordinates.")
+                        } else {
+                            if (dataVisual.title.isBlank() || dataVisual.sourceClaimId.isBlank() ||
+                                dataVisual.sourceClaimId !in clip.claimIds
+                            ) blocker("MAP_SOURCE_LINK_INVALID", clip.id, "Map title and source claim must be present and linked to this visual clip.")
+                            if (dataVisual.chartType != null || dataVisual.chartPoints.isNotEmpty() ||
+                                dataVisual.mapPoints.size !in MIN_MAP_POINTS..MAX_MAP_POINTS
+                            ) blocker("MAP_DATA_INVALID", clip.id, "Maps require 2–50 coordinate points and no chart values.")
+                            if (dataVisual.mapPoints.any {
+                                    it.label.isBlank() || !it.latitude.isFinite() || !it.longitude.isFinite() ||
+                                        it.latitude !in -90.0..90.0 || it.longitude !in -180.0..180.0
+                                } || dataVisual.mapPoints.map { it.label }.distinct().size != dataVisual.mapPoints.size
+                            ) blocker("MAP_POINTS_INVALID", clip.id, "Map labels and finite latitude/longitude values must be valid and unique.")
+                        }
+                    }
+                    else -> if (dataVisual != null) {
+                        blocker("DATA_VISUAL_TREATMENT_MISMATCH", clip.id, "Structured chart/map data may only be attached to chart/map clips.")
+                    }
                 }
-            } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank()) {
+            } else if (clip.visualTreatment != null || !clip.motionDescription.isNullOrBlank() ||
+                clip.id in dataVisualsByClip
+            ) {
                 blocker("AUDIO_CLIP_HAS_VISUAL_FIELDS", clip.id, "Audio-only tracks cannot contain visual treatment fields.")
             }
 
