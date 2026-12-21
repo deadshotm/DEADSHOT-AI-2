@@ -219,7 +219,7 @@ fun DeadshotHomeScreen(
         AudioUiMode.ERROR -> "ERROR"
         AudioUiMode.IDLE -> "IDLE"
     }
-    val activeMode = if (online) "ONLINE" else "OFFLINE"
+    val activeMode = if (online) "INTERNET OK" else "NO INTERNET"
     val brainModelStatus = when {
         health.localModelReady -> "Qwen 3.5-2B · READY"
         bootstrap.startsWith("BLOCKED") -> "OFFLINE CORE · SETUP BLOCKED"
@@ -259,7 +259,7 @@ fun DeadshotHomeScreen(
                         modifier = Modifier.deadshotPressFeedback(onProviderSettings),
                         color = HomePanel,
                         shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "ONLINE") HomeCyan else HomeViolet)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "INTERNET OK") HomeCyan else HomeViolet)
                     ) {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.size(7.dp).background(if (activeMode == "ONLINE") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
