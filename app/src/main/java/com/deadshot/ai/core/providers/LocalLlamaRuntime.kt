@@ -47,6 +47,9 @@ class LocalLlamaRuntime private constructor(context: Context) {
         AiChat.getInferenceEngine(appContext)
     }
 
+    /** True only after the JNI library has reached Initialized at least once. */
+    @Volatile private var nativeEngineInitialized = false
+
     init {
         // Retire a previously selected LFM3 model without deleting any private user files.
         if (preferences.getString(KEY_MODEL_ID, null) == LEGACY_LFM3_MODEL_ID) {
@@ -138,6 +141,72 @@ class LocalLlamaRuntime private constructor(context: Context) {
         } finally {
             if (temporaryFile.exists()) temporaryFile.delete()
         }
+        } }
+
+    /**
+     * Installs the pinned Qwen bundle already embedded in the release APK.
+     * This strict path never falls back to a network download, which keeps first-run
+     * offline setup independent of mobile data and avoids surprising large transfers.
+     */
+    suspend fun installBundledQwen35(): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
+            val destination = File(modelDirectory, QWEN_FILE_NAME)
+            if (destination.isFile &&
+                destination.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES &&
+                CancellableFileDigest.sha256(destination).equals(QWEN_SHA256, ignoreCase = true)
+            ) {
+                validateGgufHeader(destination)
+                saveQwenSelection(destination)
+                return@withContext destination
+            }
+
+            val asset = "models/$QWEN_FILE_NAME"
+            val present = runCatching { appContext.assets.open(asset).use { true } }.getOrDefault(false)
+            if (!present) {
+                throw IOException("The pinned Qwen model is not embedded in this APK. No network download was started.")
+            }
+            val available = StatFs(modelDirectory.absolutePath).availableBytes
+            require(available >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
+                "Not enough free storage to install the bundled Qwen Master Brain. Keep at least 1 GiB free."
+            }
+
+            val part = File(modelDirectory, "$QWEN_FILE_NAME.bundle.part")
+            part.delete()
+            try {
+                appContext.assets.open(asset).buffered().use { input ->
+                    FileOutputStream(part, false).use { raw ->
+                        val output = java.io.BufferedOutputStream(raw, COPY_BUFFER_BYTES)
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_MODEL_BYTES) {
+                                "Bundled Qwen Master Brain exceeds the 1.5 GiB safety limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                        raw.fd.sync()
+                    }
+                }
+                require(part.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                    "Bundled Qwen Master Brain has an unexpected file size."
+                }
+                validateGgufHeader(part)
+                if (!CancellableFileDigest.sha256(part).equals(QWEN_SHA256, ignoreCase = true)) {
+                    throw IOException("Bundled Qwen Master Brain failed SHA-256 verification.")
+                }
+                replaceQwenFile(part, destination)
+                destination
+            } catch (error: Throwable) {
+                part.delete()
+                throw error
+            } finally {
+                if (part.exists()) part.delete()
+            }
         } }
 
     /**
@@ -333,10 +402,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
      * in the APK and pass its GGUF and SHA-256 checks before automatic loading.
      */
     suspend fun prepareBundledMasterBrain(): File {
-        val asset = "models/$QWEN_FILE_NAME"
-        val present = runCatching { appContext.assets.open(asset).use { true } }.getOrDefault(false)
-        if (!present) throw IOException("Required offline APK asset is missing: $asset")
-        val model = downloadQwen35()
+        val model = installBundledQwen35()
         if (!isQwen35Loaded) loadSelectedModel()
         return model
     }
@@ -388,18 +454,23 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val model = selectedModel ?: throw IllegalStateException("Choose a GGUF file before loading a local model.")
         if (selectedModelId == MODEL_ID_QWEN35) {
             require(model.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
-                "The installed Qwen model has an unexpected file size. Download it again from Security."
+                "The installed Qwen model has an unexpected file size. Reinstall the bundled model from Security."
             }
             validateGgufHeader(model)
             if (!CancellableFileDigest.sha256(model).equals(QWEN_SHA256, ignoreCase = true)) {
-                throw IOException("The installed Qwen model failed SHA-256 verification. Download it again from Security.")
+                throw IOException("The installed Qwen model failed SHA-256 verification. Reinstall the bundled model from Security.")
             }
         }
 
-        // Release any previously loaded model before measuring free RAM; otherwise
-        // switching models can be blocked by RAM still held by the model being replaced.
-        if (engine.state.value.isModelLoaded) {
-            engine.cleanUp()
+        // Release a loaded model before measuring RAM. If a previous model load failed
+        // after JNI initialization, reset the engine's recoverable Error state so an
+        // owner retry can load again. A native-library initialization Error is not reset:
+        // the library may never have loaded, so it requires an app/device restart.
+        if (nativeEngineInitialized) {
+            val currentState = engine.state.value
+            if (currentState is InferenceEngine.State.Error || currentState.isModelLoaded) {
+                engine.cleanUp()
+            }
         }
 
         // Load only the text Master Brain; screen OCR and Accessibility are Android-native services.
@@ -419,8 +490,12 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
         if (initialized is InferenceEngine.State.Error) {
-            throw IllegalStateException("Native llama.cpp initialization failed.", initialized.exception)
+            throw IllegalStateException(
+                "Native llama.cpp initialization failed. Restart DEADSHOT and try again; if it repeats, the phone build may be incompatible.",
+                initialized.exception
+            )
         }
+        nativeEngineInitialized = true
         engine.loadModel(model.absolutePath)
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen3.5-2B. You are the single Master Brain for this device. " +

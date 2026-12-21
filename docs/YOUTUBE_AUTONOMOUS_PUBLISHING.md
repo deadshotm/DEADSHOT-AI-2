@@ -57,11 +57,11 @@ The application ID and signing fingerprint must match the installed APK. A succe
 - Uploads of long-form videos and Shorts use the same YouTube video upload API; format, duration, title and metadata are still validated as separate content jobs.
 - Comment moderation and reply capabilities depend on the authenticated channel owner's permissions and YouTube API behavior. Unsupported or restricted operations must be surfaced as unavailable, not silently simulated.
 - Analytics availability and metrics depend on channel authorization, reporting delay and API-supported dimensions/metrics.
-- The adapter's current upload flow uses a resumable upload session, but its session URL and byte offset are not yet persisted across process death. A process restart can therefore require a new upload attempt; duplicate prevention and recovery remain integration work.
+- `CreatorYouTubeResumableUploadEngine` now transfers bounded 8 MiB chunks, persists the Google-issued session URL and acknowledged byte offset in the encrypted job journal, and queries YouTube's server-side Range state before resuming. A lost response therefore reconciles to the server offset instead of blindly resending the last chunk. Session URLs are validated against the exact Google upload host/path before the OAuth token is sent.
 - Video and top-level comment list methods now return a `CreatorYouTubePage` with `nextPageToken` and `totalResults`; the dashboard must request subsequent pages until the token is null.
 - Playlist API coverage includes paginated listing, creation, editing, deletion, adding videos and removing playlist items; all mutations use distinct exact-payload owner approvals.
 - New video uploads are staged as **private**. Public/unlisted visibility is a separate owner-approved operation; scheduling rejects malformed or past UTC timestamps.
-- Upload session recovery across process death is still not persisted.
+- The resumable coordinator is constructed by `DeadshotRuntime`; the publishing UI/orchestrator still needs to call it instead of the legacy one-shot `uploadVideo` method. Live OAuth/account upload and target-device acceptance remain pending. Expired sessions clear their saved capability and require a fresh exact-content owner approval before a new session can be created.
 
 
 ## Studio audio integration status

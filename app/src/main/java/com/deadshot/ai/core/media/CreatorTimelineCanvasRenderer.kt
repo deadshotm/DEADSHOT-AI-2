@@ -128,14 +128,14 @@ class CreatorTimelineCanvasRenderer(
                 drawClipCopy(canvas, project, clip, progress)
             }
             CreatorVisualTreatment.ANIMATED_CHART -> {
-                drawDataRequiredPanel(canvas, "CHART DATA REQUIRED")
-                drawClipCopy(canvas, project, clip, progress)
-                warnings += "Clip ${clip.id}: chart is a labelled placeholder; verified chart points are not yet part of the timeline contract."
+                val data = project.dataVisuals.singleOrNull { it.clipId == clip.id }
+                    ?: error("Clip ${clip.id}: source-linked chart data is missing.")
+                drawDataChart(canvas, data, progress)
             }
             CreatorVisualTreatment.ANIMATED_MAP -> {
-                drawDataRequiredPanel(canvas, "MAP COORDINATES REQUIRED")
-                drawClipCopy(canvas, project, clip, progress)
-                warnings += "Clip ${clip.id}: map is a labelled placeholder; geographic coordinates are not yet part of the timeline contract."
+                val data = project.dataVisuals.singleOrNull { it.clipId == clip.id }
+                    ?: error("Clip ${clip.id}: source-linked map coordinates are missing.")
+                drawCoordinateMap(canvas, data, progress)
             }
             CreatorVisualTreatment.SCIENTIFIC_SIMULATION -> {
                 drawScientificOrbit(canvas, progress)
@@ -384,6 +384,192 @@ class CreatorTimelineCanvasRenderer(
         val paint = textPaint(min(canvas.width, canvas.height) * 0.018f, Color.rgb(202, 216, 232), bold = true)
         paint.alpha = 180
         canvas.drawText("ILLUSTRATIVE MODEL", canvas.width * 0.06f, canvas.height * 0.90f, paint)
+    }
+
+    /**
+     * Renders source-linked values as an animated chart. This is a deterministic chart renderer,
+     * not an analytical engine: it never computes or guesses data beyond axis scaling.
+     */
+    private fun drawDataChart(
+        canvas: Canvas,
+        data: CreatorTimelineDataVisual,
+        progress: Float
+    ) {
+        val width = canvas.width.toFloat()
+        val height = canvas.height.toFloat()
+        val scale = min(width, height)
+        val titlePaint = textPaint(scale * 0.043f, Color.WHITE, bold = true)
+        val subtitlePaint = textPaint(scale * 0.022f, Color.rgb(177, 198, 220))
+        drawWrappedText(canvas, data.title, titlePaint, width * 0.08f, height * 0.105f,
+            width * 0.84f, scale * 0.052f, 1)
+        if (data.subtitle.isNotBlank()) {
+            drawWrappedText(canvas, data.subtitle, subtitlePaint, width * 0.08f, height * 0.16f,
+                width * 0.84f, scale * 0.03f, 1)
+        }
+
+        val plot = RectF(width * 0.13f, height * 0.25f, width * 0.91f, height * 0.77f)
+        val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(55, 160, 190, 225)
+            strokeWidth = max(1f, scale * 0.001f)
+        }
+        repeat(5) { index ->
+            val fraction = index / 4f
+            val y = plot.bottom - plot.height() * fraction
+            canvas.drawLine(plot.left, y, plot.right, y, grid)
+        }
+        val axis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(180, 190, 210, 235)
+            strokeWidth = max(1.5f, scale * 0.0018f)
+        }
+        canvas.drawLine(plot.left, plot.top, plot.left, plot.bottom, axis)
+        canvas.drawLine(plot.left, plot.bottom, plot.right, plot.bottom, axis)
+
+        val points = data.chartPoints
+        val minValue = minOf(0.0, points.minOf { it.value })
+        val maxValue = maxOf(0.0, points.maxOf { it.value })
+        val range = (maxValue - minValue).coerceAtLeast(1e-9)
+        fun yFor(value: Double): Float =
+            (plot.bottom - ((value - minValue) / range).toFloat() * plot.height()).coerceIn(plot.top, plot.bottom)
+
+        val zeroY = yFor(0.0)
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ACCENT
+            strokeWidth = max(3f, scale * 0.006f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            style = Paint.Style.STROKE
+        }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 43, 135, 230) }
+        val label = textPaint(scale * 0.018f, Color.rgb(203, 218, 235))
+        val count = points.size
+        when (data.chartType) {
+            CreatorChartType.BAR -> {
+                val slot = plot.width() / count
+                val barWidth = slot * 0.58f
+                points.forEachIndexed { index, point ->
+                    val reveal = (progress.coerceIn(0f, 1f) * count - index).coerceIn(0f, 1f)
+                    if (reveal > 0f) {
+                        val centerX = plot.left + slot * (index + 0.5f)
+                        val valueY = yFor(point.value)
+                        val animatedY = zeroY + (valueY - zeroY) * reveal
+                        val rect = RectF(centerX - barWidth / 2f, min(animatedY, zeroY),
+                            centerX + barWidth / 2f, max(animatedY, zeroY))
+                        canvas.drawRoundRect(rect, max(2f, scale * 0.003f), max(2f, scale * 0.003f), fill)
+                    }
+                    drawWrappedText(canvas, point.label.take(12), label,
+                        plot.left + slot * index, plot.bottom + scale * 0.045f,
+                        slot * 0.96f, scale * 0.022f, 1)
+                }
+            }
+            CreatorChartType.LINE -> {
+                val xStep = if (count <= 1) 0f else plot.width() / (count - 1)
+                val coords = points.mapIndexed { index, point ->
+                    plot.left + xStep * index to yFor(point.value)
+                }
+                for (index in 0 until coords.lastIndex) {
+                    val local = (progress.coerceIn(0f, 1f) * (count - 1) - index).coerceIn(0f, 1f)
+                    if (local > 0f) {
+                        val start = coords[index]
+                        val end = coords[index + 1]
+                        canvas.drawLine(start.first, start.second,
+                            start.first + (end.first - start.first) * local,
+                            start.second + (end.second - start.second) * local, accent)
+                    }
+                }
+                coords.forEachIndexed { index, point ->
+                    val reveal = (progress.coerceIn(0f, 1f) * (count - 1) - index + 1f).coerceIn(0f, 1f)
+                    if (reveal > 0f) {
+                        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                        canvas.drawCircle(point.first, point.second, max(4f, scale * 0.009f), dot)
+                    }
+                    drawWrappedText(canvas, points[index].label.take(12), label,
+                        point.first - plot.width() / count * 0.45f, plot.bottom + scale * 0.045f,
+                        plot.width() / count * 0.9f, scale * 0.022f, 1)
+                }
+            }
+            null -> error("Validated chart has no chart style.")
+        }
+        val sourceLabel = textPaint(scale * 0.015f, Color.rgb(135, 161, 190))
+        canvas.drawText("SOURCE CLAIM: ${data.sourceClaimId.take(48)}", width * 0.08f, height * 0.91f, sourceLabel)
+    }
+
+    /**
+     * Renders a route/coordinate plot using an equirectangular projection. It intentionally has no
+     * basemap, borders or guessed roads; labels and path come only from the verified coordinate payload.
+     */
+    private fun drawCoordinateMap(
+        canvas: Canvas,
+        data: CreatorTimelineDataVisual,
+        progress: Float
+    ) {
+        val width = canvas.width.toFloat()
+        val height = canvas.height.toFloat()
+        val scale = min(width, height)
+        val titlePaint = textPaint(scale * 0.043f, Color.WHITE, bold = true)
+        val subtitlePaint = textPaint(scale * 0.022f, Color.rgb(177, 198, 220))
+        drawWrappedText(canvas, data.title, titlePaint, width * 0.08f, height * 0.105f,
+            width * 0.84f, scale * 0.052f, 1)
+        if (data.subtitle.isNotBlank()) {
+            drawWrappedText(canvas, data.subtitle, subtitlePaint, width * 0.08f, height * 0.16f,
+                width * 0.84f, scale * 0.03f, 1)
+        }
+
+        val points = data.mapPoints
+        val minLat = points.minOf { it.latitude }
+        val maxLat = points.maxOf { it.latitude }
+        val minLon = points.minOf { it.longitude }
+        val maxLon = points.maxOf { it.longitude }
+        val latSpan = (maxLat - minLat).coerceAtLeast(0.01)
+        val lonSpan = (maxLon - minLon).coerceAtLeast(0.01)
+        val plot = RectF(width * 0.12f, height * 0.24f, width * 0.88f, height * 0.78f)
+        val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(45, 130, 175, 215)
+            strokeWidth = max(1f, scale * 0.001f)
+        }
+        repeat(5) { index ->
+            val fraction = index / 4f
+            val x = plot.left + plot.width() * fraction
+            val y = plot.top + plot.height() * fraction
+            canvas.drawLine(x, plot.top, x, plot.bottom, grid)
+            canvas.drawLine(plot.left, y, plot.right, y, grid)
+        }
+        val route = points.map { point ->
+            val xFraction = if (maxLon == minLon) 0.5 else (point.longitude - minLon) / lonSpan
+            val yFraction = if (maxLat == minLat) 0.5 else (point.latitude - minLat) / latSpan
+            val x = plot.left + xFraction.toFloat() * plot.width()
+            val y = plot.bottom - yFraction.toFloat() * plot.height()
+            x to y
+        }
+        val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ACCENT
+            strokeWidth = max(3f, scale * 0.005f)
+            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+        val visibleSegments = (progress.coerceIn(0f, 1f) * (route.size - 1)).coerceIn(0f, (route.size - 1).toFloat())
+        for (index in 0 until route.lastIndex) {
+            val local = (visibleSegments - index).coerceIn(0f, 1f)
+            if (local > 0f) {
+                val start = route[index]
+                val end = route[index + 1]
+                canvas.drawLine(start.first, start.second,
+                    start.first + (end.first - start.first) * local,
+                    start.second + (end.second - start.second) * local, routePaint)
+            }
+        }
+        val label = textPaint(scale * 0.02f, Color.WHITE, bold = true)
+        val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 205, 120) }
+        route.forEachIndexed { index, coordinate ->
+            val reveal = (visibleSegments - index + 1f).coerceIn(0f, 1f)
+            if (reveal > 0f) {
+                canvas.drawCircle(coordinate.first, coordinate.second, max(4f, scale * 0.009f), marker)
+                val labelY = (coordinate.second - scale * 0.018f).coerceAtLeast(height * 0.22f)
+                canvas.drawText(points[index].label.take(24), coordinate.first + scale * 0.012f, labelY, label)
+            }
+        }
+        val note = textPaint(scale * 0.015f, Color.rgb(146, 171, 198))
+        canvas.drawText("SCHEMATIC COORDINATE PLOT - NOT A BASEMAP", width * 0.08f, height * 0.87f, note)
+        canvas.drawText("SOURCE CLAIM: ${data.sourceClaimId.take(48)}", width * 0.08f, height * 0.92f, note)
     }
 
     private fun drawDataRequiredPanel(canvas: Canvas, message: String) {

@@ -168,7 +168,7 @@ class CreatorTimelineContractTest {
     }
 
     @Test
-    fun chartAndMapPlaceholdersAllowReviewPreviewButBlockFinalExport() {
+    fun chartAndMapWithoutStructuredDataAreBlockedFromPreview() {
         listOf(
             CreatorVisualTreatment.ANIMATED_CHART,
             CreatorVisualTreatment.ANIMATED_MAP
@@ -176,14 +176,104 @@ class CreatorTimelineContractTest {
             val base = validProject()
             val project = base.copy(
                 clips = base.clips.map { clip ->
-                    if (clip.id == "venus-visual") clip.copy(visualTreatment = treatment) else clip
+                    if (clip.id == "venus-visual") {
+                        clip.copy(visualTreatment = treatment, assetIds = emptyList())
+                    } else clip
                 }
             )
             val report = CreatorTimelineValidator.validate(project, trust)
-            assertTrue(report.mayRenderPreview)
-            assertTrue(report.warnings.any { it.code == "VISUAL_RENDERER_PLACEHOLDER" })
-            assertFalse(report.mayRenderFinal)
+            assertFalse(report.mayRenderPreview)
+            assertTrue(report.blockers.any { it.code == "DATA_VISUAL_PAYLOAD_MISSING" })
         }
+    }
+
+    @Test
+    fun sourceLinkedChartAndMapPayloadsPassValidation() {
+        val treatments = listOf(
+            CreatorVisualTreatment.ANIMATED_CHART to com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = "venus-visual",
+                title = "Atmospheric pressure",
+                subtitle = "Illustrative test dataset",
+                sourceClaimId = "claim-venus-temperature",
+                chartType = com.deadshot.ai.core.media.CreatorChartType.LINE,
+                chartPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorChartPoint("Surface", 92.0),
+                    com.deadshot.ai.core.media.CreatorChartPoint("Clouds", 45.0),
+                    com.deadshot.ai.core.media.CreatorChartPoint("Upper", 1.0)
+                )
+            ),
+            CreatorVisualTreatment.ANIMATED_MAP to com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = "venus-visual",
+                title = "Probe path",
+                subtitle = "Schematic coordinate plot",
+                sourceClaimId = "claim-venus-temperature",
+                mapPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorMapPoint("A", 10.0, 20.0),
+                    com.deadshot.ai.core.media.CreatorMapPoint("B", 11.5, 22.0),
+                    com.deadshot.ai.core.media.CreatorMapPoint("C", 13.0, 23.0)
+                )
+            )
+        )
+        treatments.forEach { (treatment, data) ->
+            val base = validProject()
+            val project = base.copy(
+                clips = base.clips.map { clip ->
+                    if (clip.id == "venus-visual") {
+                        clip.copy(visualTreatment = treatment, assetIds = emptyList())
+                    } else clip
+                },
+                dataVisuals = listOf(data)
+            )
+            val report = CreatorTimelineValidator.validate(project, trust)
+            assertTrue(report.blockers.toString(), report.mayRenderPreview)
+            assertTrue(report.warnings.toString(), report.mayRenderFinal)
+        }
+    }
+
+    @Test
+    fun invalidChartAndMapMeasurementsAreRejected() {
+        val base = validProject()
+        val chartClip = base.clips.first { it.id == "venus-visual" }
+            .copy(visualTreatment = CreatorVisualTreatment.ANIMATED_CHART, assetIds = emptyList())
+        val invalidChart = base.copy(
+            clips = base.clips.map { if (it.id == chartClip.id) chartClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = chartClip.id,
+                title = "Invalid chart",
+                subtitle = "",
+                sourceClaimId = "claim-venus-temperature",
+                chartType = com.deadshot.ai.core.media.CreatorChartType.BAR,
+                chartPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorChartPoint("A", Double.NaN),
+                    com.deadshot.ai.core.media.CreatorChartPoint("B", 1.0)
+                )
+            ))
+        )
+        assertTrue(
+            CreatorTimelineValidator.validate(invalidChart, trust).blockers.any {
+                it.code == "CHART_POINTS_INVALID"
+            }
+        )
+
+        val mapClip = chartClip.copy(visualTreatment = CreatorVisualTreatment.ANIMATED_MAP)
+        val invalidMap = base.copy(
+            clips = base.clips.map { if (it.id == mapClip.id) mapClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = mapClip.id,
+                title = "Invalid map",
+                subtitle = "",
+                sourceClaimId = "claim-venus-temperature",
+                mapPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorMapPoint("A", 95.0, 20.0),
+                    com.deadshot.ai.core.media.CreatorMapPoint("B", 10.0, 25.0)
+                )
+            ))
+        )
+        assertTrue(
+            CreatorTimelineValidator.validate(invalidMap, trust).blockers.any {
+                it.code == "MAP_POINTS_INVALID"
+            }
+        )
     }
 
     @Test
@@ -345,3 +435,45 @@ class CreatorTimelineContractTest {
     }
 
 }
+
+    @Test
+    fun structuredChartAndMapPayloadsRoundTripThroughTimelineCodec() {
+        val base = validProject()
+        val chartClip = base.clips.first { it.id == "venus-visual" }
+            .copy(visualTreatment = CreatorVisualTreatment.ANIMATED_CHART, assetIds = emptyList())
+        val chart = base.copy(
+            clips = base.clips.map { if (it.id == chartClip.id) chartClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = chartClip.id,
+                title = "Surface temperature",
+                subtitle = "Owner-reviewed source values",
+                sourceClaimId = "claim-venus-temperature",
+                chartType = com.deadshot.ai.core.media.CreatorChartType.BAR,
+                chartPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorChartPoint("Surface", 735.0),
+                    com.deadshot.ai.core.media.CreatorChartPoint("Cloud layer", 390.0)
+                )
+            ))
+        )
+        val encodedChart = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(chart)
+        val decodedChart = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedChart)
+        assertTrue(chart == decodedChart)
+
+        val mapClip = chartClip.copy(visualTreatment = CreatorVisualTreatment.ANIMATED_MAP)
+        val map = base.copy(
+            clips = base.clips.map { if (it.id == mapClip.id) mapClip else it },
+            dataVisuals = listOf(com.deadshot.ai.core.media.CreatorTimelineDataVisual(
+                clipId = mapClip.id,
+                title = "Mission track",
+                subtitle = "Coordinate path supplied by reviewed source data",
+                sourceClaimId = "claim-venus-temperature",
+                mapPoints = listOf(
+                    com.deadshot.ai.core.media.CreatorMapPoint("Entry", 12.1, 45.2),
+                    com.deadshot.ai.core.media.CreatorMapPoint("Peak", 14.3, 46.8)
+                )
+            ))
+        )
+        val encodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(map)
+        val decodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedMap)
+        assertTrue(map == decodedMap)
+    }

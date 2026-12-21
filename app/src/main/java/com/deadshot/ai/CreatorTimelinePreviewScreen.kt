@@ -59,6 +59,10 @@ import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
+import com.deadshot.ai.core.media.CreatorTimelineDataVisual
+import com.deadshot.ai.core.media.CreatorChartType
+import com.deadshot.ai.core.media.CreatorVisualTreatment
+import com.deadshot.ai.core.media.CreatorTimelineDataVisualDraftParser
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineValidator
@@ -133,6 +137,11 @@ fun CreatorTimelinePreviewScreen(
     var trust by remember(projectId) { mutableStateOf(CreatorTimelineTrustContext()) }
     var evidenceRecords by remember(projectId) { mutableStateOf<List<CreatorResearchEvidence>>(emptyList()) }
     var claimMappingDrafts by remember(projectId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var dataVisualClipId by remember(projectId) { mutableStateOf("") }
+    var dataVisualTitle by remember(projectId) { mutableStateOf("") }
+    var dataVisualSubtitle by remember(projectId) { mutableStateOf("") }
+    var dataVisualClaimId by remember(projectId) { mutableStateOf("") }
+    var dataVisualRows by remember(projectId) { mutableStateOf("") }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var assetDescriptionText by remember(projectId) { mutableStateOf("") }
@@ -170,6 +179,12 @@ fun CreatorTimelinePreviewScreen(
         }
         val narrationManifest = loaded.narration
         project = loaded.project
+        dataVisualClipId = loaded.project?.clips
+            ?.firstOrNull {
+                it.visualTreatment == CreatorVisualTreatment.ANIMATED_CHART ||
+                    it.visualTreatment == CreatorVisualTreatment.ANIMATED_MAP
+            }?.id
+            ?: loaded.project?.clips?.firstOrNull { it.track.isVisual }?.id.orEmpty()
         narrationTracks = narrationManifest?.chunks.orEmpty()
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
@@ -369,6 +384,131 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Research mapping saved. The previous preview approval was invalidated; generate and review a new preview."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Could not save research claim mapping."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /**
+     * Owner-authored, source-linked chart/map data entry. Numeric values and coordinates
+     * are never taken from free-form model output: the source claim must already be VERIFIED.
+     */
+    fun saveStructuredDataVisual(kind: String) {
+        val selectedProject = project ?: return
+        if (busy) return
+        val clipId = dataVisualClipId.trim()
+        val clip = selectedProject.clips.singleOrNull { it.id == clipId }
+        if (clip == null || !clip.track.isVisual) {
+            errorMessage = "Choose an existing visual clip ID from this saved timeline."
+            return
+        }
+        if (clip.beatIds.size != 1) {
+            errorMessage = "Choose a visual clip that represents exactly one narration beat so its source claim can be linked without ambiguity."
+            return
+        }
+        val sourceClaimId = dataVisualClaimId.trim()
+        if (sourceClaimId !in trust.verifiedClaimIds ||
+            evidenceRecords.none { it.claimId == sourceClaimId && it.status == CreatorClaimReviewStatus.VERIFIED }
+        ) {
+            errorMessage = "The chart/map source claim must already be owner-verified in the research ledger."
+            return
+        }
+        val title = dataVisualTitle.trim()
+        val subtitle = dataVisualSubtitle.trim()
+        if (title.isBlank() || title.length > 100 || subtitle.length > 200) {
+            errorMessage = "Enter a title (1–100 characters) and optional subtitle (up to 200 characters)."
+            return
+        }
+
+        val data = try {
+            when (kind) {
+                "LINE", "BAR" -> CreatorTimelineDataVisual(
+                    clipId = clipId,
+                    title = title,
+                    subtitle = subtitle,
+                    sourceClaimId = sourceClaimId,
+                    chartType = if (kind == "LINE") CreatorChartType.LINE else CreatorChartType.BAR,
+                    chartPoints = CreatorTimelineDataVisualDraftParser.parseChartRows(dataVisualRows)
+                )
+                "MAP" -> CreatorTimelineDataVisual(
+                    clipId = clipId,
+                    title = title,
+                    subtitle = subtitle,
+                    sourceClaimId = sourceClaimId,
+                    mapPoints = CreatorTimelineDataVisualDraftParser.parseMapRows(dataVisualRows)
+                )
+                else -> throw IllegalArgumentException("Unknown data visual type.")
+            }
+        } catch (failure: IllegalArgumentException) {
+            errorMessage = failure.message ?: "The chart/map rows are invalid."
+            return
+        }
+
+        val treatment = if (kind == "MAP") {
+            CreatorVisualTreatment.ANIMATED_MAP
+        } else {
+            CreatorVisualTreatment.ANIMATED_CHART
+        }
+        val motion = if (kind == "MAP") {
+            "Progressively reveal the route between the supplied source-linked coordinates."
+        } else {
+            "Reveal the supplied source-linked chart values in sequence."
+        }
+        val updatedClip = clip.copy(
+            claimIds = (clip.claimIds + sourceClaimId).distinct(),
+            assetIds = emptyList(),
+            visualTreatment = treatment,
+            motionDescription = motion,
+            headlineText = title,
+            supportingText = subtitle.takeIf { it.isNotBlank() }
+        )
+        var updated = selectedProject.copy(
+            clips = selectedProject.clips.map { if (it.id == clipId) updatedClip else it },
+            dataVisuals = selectedProject.dataVisuals.filterNot { it.clipId == clipId } + data
+        )
+        // Keep the narration-beat evidence graph consistent with the source claim attached
+        // to this visual. The mapper also synchronizes all visual clips representing each beat.
+        clip.beatIds.forEach { beatId ->
+            val beat = updated.narrationBeats.singleOrNull { it.id == beatId }
+            if (beat == null) {
+                errorMessage = "The selected visual refers to a missing narration beat."
+                return
+            }
+            updated = CreatorTimelineClaimMapper.mapVerifiedClaims(
+                project = updated,
+                beatId = beatId,
+                claimIds = (beat.claimIds.filter { it in trust.verifiedClaimIds } + sourceClaimId).distinct(),
+                verifiedClaimIds = trust.verifiedClaimIds
+            )
+        }
+        val report = CreatorTimelineValidator.validate(updated, trust)
+        val visualBlockers = report.blockers.filter {
+            it.subjectId == clipId && (
+                it.code.startsWith("CHART_") ||
+                    it.code.startsWith("MAP_") ||
+                    it.code.startsWith("DATA_VISUAL")
+                )
+        }
+        if (visualBlockers.isNotEmpty()) {
+            errorMessage = visualBlockers.joinToString("\n") { "${it.code}: ${it.message}" }
+            return
+        }
+
+        busy = true
+        errorMessage = ""
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            try {
+                withContext(Dispatchers.IO) { timelineStore.save(updated) }
+                project = updated
+                artifact = null
+                approval = null
+                finalFile = null
+                reviewed = false
+                stage = "Source-linked ${kind.lowercase()} visual saved. The old preview approval was invalidated; generate and review a fresh preview."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not save the structured chart/map data."
             } finally {
                 busy = false
             }
@@ -589,6 +729,85 @@ fun CreatorTimelinePreviewScreen(
                         }
                     }
                 }
+            }
+
+            StatusPanel(
+                title = "SOURCE-LINKED DATA VISUAL AUTHORING",
+                body = "Choose a visual clip and an owner-verified claim. Chart rows use Label,Value (2–24 rows); map rows use Label,Latitude,Longitude in decimal degrees (2–50 rows). Copy exact values from the reviewed source; no AI-generated estimates are accepted here.",
+                warning = false
+            )
+            Text(
+                "AVAILABLE VERIFIED CLAIMS: " + evidenceRecords.filter { it.status == CreatorClaimReviewStatus.VERIFIED }.joinToString { it.claimId }.ifBlank { "none yet" },
+                color = PreviewMuted,
+                fontSize = 9.sp
+            )
+            Text(
+                "VISUAL CLIPS: " + projectValue.clips.filter { it.track.isVisual }
+                    .joinToString(" · ") { "${it.id} [${it.visualTreatment ?: "unset"}]" }
+                    .ifBlank { "No visual clips exist in this timeline." },
+                color = PreviewMuted,
+                fontSize = 9.sp
+            )
+            OutlinedTextField(
+                value = dataVisualClipId,
+                onValueChange = { dataVisualClipId = it },
+                label = { Text("Existing visual clip ID") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            OutlinedTextField(
+                value = dataVisualTitle,
+                onValueChange = { dataVisualTitle = it },
+                label = { Text("Chart / map title") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            OutlinedTextField(
+                value = dataVisualSubtitle,
+                onValueChange = { dataVisualSubtitle = it },
+                label = { Text("Subtitle (optional)") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            OutlinedTextField(
+                value = dataVisualClaimId,
+                onValueChange = { dataVisualClaimId = it },
+                label = { Text("Owner-verified source claim ID") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+            OutlinedTextField(
+                value = dataVisualRows,
+                onValueChange = { dataVisualRows = it },
+                label = { Text("Data rows — one per line") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy,
+                minLines = 4,
+                supportingText = { Text("Chart: Year,Value · Map: Location,Latitude,Longitude. No header row; plain decimal numbers only.") }
+            )
+            OutlinedButton(
+                onClick = { saveStructuredDataVisual("LINE") },
+                enabled = !busy && dataVisualRows.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SAVE AS ANIMATED LINE CHART") }
+            OutlinedButton(
+                onClick = { saveStructuredDataVisual("BAR") },
+                enabled = !busy && dataVisualRows.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SAVE AS ANIMATED BAR CHART") }
+            OutlinedButton(
+                onClick = { saveStructuredDataVisual("MAP") },
+                enabled = !busy && dataVisualRows.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SAVE AS ANIMATED COORDINATE MAP") }
+            if (projectValue.dataVisuals.isNotEmpty()) {
+                StatusPanel(
+                    title = "SAVED DATA VISUALS · ${projectValue.dataVisuals.size}",
+                    body = projectValue.dataVisuals.joinToString("\n") {
+                        "${it.clipId} · ${if (it.chartType != null) it.chartType.name else "MAP"} · ${it.title} · claim ${it.sourceClaimId}"
+                    },
+                    warning = false
+                )
             }
 
             StatusPanel(

@@ -36,6 +36,7 @@ import com.deadshot.ai.core.workflow.GoogleYouTubeOAuthSession
 import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubeResumableUploadEngine
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,11 +47,17 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeChannelManager: CreatorYouTubeChannelManager = CreatorYouTubeApiClient(youtubeOAuthSession)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         File(context.filesDir, "creator-projects"),
         AndroidKeystoreCreatorProjectDataProtector()
     )
+    val youtubeApiClient = CreatorYouTubeApiClient(
+        session = youtubeOAuthSession,
+        publishJobs = youtubePublishJobStore
+    )
+    val youtubeChannelManager: CreatorYouTubeChannelManager = youtubeApiClient
+    /** Same chunked coordinator is used by channel-manager uploads and exposed to Creator tools. */
+    val youtubeResumableUploadEngine = youtubeApiClient.resumableUploadEngine
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)

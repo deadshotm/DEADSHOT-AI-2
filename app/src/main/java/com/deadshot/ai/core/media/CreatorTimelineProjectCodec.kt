@@ -13,12 +13,15 @@ object CreatorTimelineProjectCodec {
     private const val MAX_BEATS = 20_000
     private const val MAX_ASSETS = 10_000
     private const val MAX_CLIPS = 50_000
+    private const val MAX_DATA_VISUALS = 2_000
+    private const val MAX_DATA_POINTS = 50
 
     fun encode(project: CreatorTimelineProject): String {
         require(project.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Timeline project ID is invalid." }
         require(project.narrationBeats.size <= MAX_BEATS) { "Timeline contains too many narration beats." }
         require(project.assets.size <= MAX_ASSETS) { "Timeline contains too many assets." }
         require(project.clips.size <= MAX_CLIPS) { "Timeline contains too many clips." }
+        require(project.dataVisuals.size <= MAX_DATA_VISUALS) { "Timeline contains too many structured data visuals." }
 
         val canvas = JSONObject()
             .put("width", project.canvas.width)
@@ -66,6 +69,26 @@ object CreatorTimelineProjectCodec {
                 .put("supporting_text", clip.supportingText ?: JSONObject.NULL))
         }
 
+        val dataVisuals = JSONArray()
+        project.dataVisuals.forEach { visual ->
+            require(visual.chartPoints.size <= MAX_DATA_POINTS && visual.mapPoints.size <= MAX_DATA_POINTS) {
+                "A structured data visual contains too many points."
+            }
+            dataVisuals.put(JSONObject()
+                .put("clip_id", visual.clipId)
+                .put("title", visual.title)
+                .put("subtitle", visual.subtitle)
+                .put("source_claim_id", visual.sourceClaimId)
+                .put("chart_type", visual.chartType?.name ?: JSONObject.NULL)
+                .put("chart_points", JSONArray().also { points ->
+                    visual.chartPoints.forEach { points.put(JSONObject().put("label", it.label).put("value", it.value)) }
+                })
+                .put("map_points", JSONArray().also { points ->
+                    visual.mapPoints.forEach { points.put(JSONObject()
+                        .put("label", it.label).put("latitude", it.latitude).put("longitude", it.longitude)) }
+                }))
+        }
+
         val json = JSONObject()
             .put("schema_version", SCHEMA_VERSION)
             .put("id", project.id)
@@ -76,6 +99,7 @@ object CreatorTimelineProjectCodec {
             .put("narration_beats", beats)
             .put("assets", assets)
             .put("clips", clips)
+            .put("data_visuals", dataVisuals)
             .toString()
 
         require(json.length <= MAX_JSON_CHARS && json.toByteArray(Charsets.UTF_8).size <= MAX_JSON_CHARS) {
@@ -153,6 +177,32 @@ object CreatorTimelineProjectCodec {
             )
         }
 
+        val dataVisualJson = root.optJSONArray("data_visuals") ?: JSONArray()
+        require(dataVisualJson.length() <= MAX_DATA_VISUALS) { "Timeline contains too many structured data visuals." }
+        val dataVisuals = (0 until dataVisualJson.length()).map { index ->
+            val item = dataVisualJson.getJSONObject(index)
+            val chartPoints = item.optJSONArray("chart_points") ?: JSONArray()
+            val mapPoints = item.optJSONArray("map_points") ?: JSONArray()
+            require(chartPoints.length() <= MAX_DATA_POINTS && mapPoints.length() <= MAX_DATA_POINTS) {
+                "A structured data visual contains too many points."
+            }
+            CreatorTimelineDataVisual(
+                clipId = item.getString("clip_id"),
+                title = item.getString("title"),
+                subtitle = item.optString("subtitle", ""),
+                sourceClaimId = item.getString("source_claim_id"),
+                chartType = item.nullableString("chart_type")?.let { enumValueOf<CreatorChartType>(it) },
+                chartPoints = (0 until chartPoints.length()).map { pointIndex ->
+                    chartPoints.getJSONObject(pointIndex).let { CreatorChartPoint(it.getString("label"), it.getDouble("value")) }
+                },
+                mapPoints = (0 until mapPoints.length()).map { pointIndex ->
+                    mapPoints.getJSONObject(pointIndex).let {
+                        CreatorMapPoint(it.getString("label"), it.getDouble("latitude"), it.getDouble("longitude"))
+                    }
+                }
+            )
+        }
+
         return CreatorTimelineProject(
             id = root.getString("id"),
             title = root.getString("title"),
@@ -161,7 +211,8 @@ object CreatorTimelineProjectCodec {
             primaryNarratorId = root.getString("primary_narrator_id"),
             narrationBeats = beats,
             assets = assets,
-            clips = clips
+            clips = clips,
+            dataVisuals = dataVisuals
         )
     }
 

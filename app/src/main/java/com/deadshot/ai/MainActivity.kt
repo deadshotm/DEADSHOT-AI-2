@@ -117,38 +117,47 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             .putBoolean("wake_consent_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
+        if (granted && runtime.localModel.isQwen35Loaded &&
+            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        ) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not start: " +
+                            (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
+        }
         showWakeConsent = false
     }
 
     // The release APK already contains the pinned offline model bundle. Prepare
     // it automatically in the background; never ask the owner to download/load
     // the Master Brain manually. A failure remains visible through runtime state.
-    LaunchedEffect(runtime, showWakeConsent) {
-        // Finish the first-run microphone choice before starting the memory-heavy
-        // local model load, avoiding a race with foreground audio initialisation.
-        if (!showWakeConsent) {
-            try {
-                runtime.prepareOfflineMasterBrain()
-                // Start the shared audio pipeline only after the memory-heavy
-                // Master Brain has loaded successfully.
-                if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-                    context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                    !com.deadshot.ai.core.audio.AudioCaptureController.isActive
-                ) {
-                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                        .onFailure {
-                            com.deadshot.ai.core.audio.AudioUiStateStore.error(
-                                "Always-Ready voice could not start: " +
-                                    (it.message ?: "Android rejected the microphone service.")
-                            )
-                        }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Runtime records the exact blocked reason for the Home readiness UI.
+    LaunchedEffect(runtime) {
+        // Master Brain bootstrap is independent of optional microphone consent:
+        // a dismissed or unanswered wake-word prompt must never block offline chat.
+        try {
+            runtime.prepareOfflineMasterBrain()
+            // The microphone may start only after Qwen has loaded and only when
+            // the owner explicitly enabled Always-Ready and Android permission exists.
+            if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+                context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+            ) {
+                runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                    .onFailure {
+                        com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                            "Always-Ready voice could not start: " +
+                                (it.message ?: "Android rejected the microphone service.")
+                        )
+                    }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Runtime records the exact blocked reason for the Home readiness UI.
         }
     }
     if (showWakeConsent) {
@@ -172,7 +181,18 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             .putBoolean("wake_consent_prompted", true)
                             .putBoolean("always_ready_voice_enabled", true)
                             .apply()
-                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        // Never start microphone inference before Qwen has loaded.
+                        if (runtime.localModel.isQwen35Loaded &&
+                            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+                        ) {
+                            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                                .onFailure {
+                                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                                        "Always-Ready voice could not start: " +
+                                            (it.message ?: "Android rejected the microphone service.")
+                                    )
+                                }
+                        }
                         showWakeConsent = false
                     } else {
                         wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -746,6 +766,7 @@ private fun SecurityScreen(
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
     val profile = remember { DeviceProfileReader.read(context) }
+    val bootstrapStatus by runtime.offlineBootstrapStatus.collectAsState()
     val health = runtime.brain.health()
     val providerStatus = when {
         health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
@@ -759,8 +780,11 @@ private fun SecurityScreen(
     val modelStatus = when {
         localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
         localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        bootstrapStatus.startsWith("BLOCKED") -> "BUNDLED QWEN SETUP BLOCKED · SEE HOME STATUS"
+        bootstrapStatus == "CANCELLED" -> "BUNDLED QWEN SETUP PAUSED"
+        bootstrapStatus != "READY" -> "VERIFYING / INSTALLING BUNDLED QWEN"
         localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
-        else -> "QWEN NOT DOWNLOADED · OWNER ACTION REQUIRED"
+        else -> "BUNDLED QWEN NOT INSTALLED · OFFLINE RETRY AVAILABLE"
     }
 
     Column(
@@ -805,7 +829,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "QWEN 3.5-2B MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Download, load or unload the verified local model here." else "Download and load the Qwen3.5-2B model for offline reasoning.",
+            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Verify, load or unload the bundled local model here." else "The Full Offline APK includes Qwen3.5-2B. First-run setup installs and loads it without a network download; open here to retry if blocked.",
             onOfflineSettings
         )
 
@@ -1124,8 +1148,8 @@ private fun SecurityScreen(
             }
         )
         SecurityNote(
-            "LEAN ON-DEMAND MASTER BRAIN",
-            "Qwen3.5-2B GGUF weights are not embedded in the APK. The owner starts a one-time resumable download; the completed file is checked against its pinned SHA-256 and kept in app-private storage. Keep at least 1 GiB free."
+            "BUNDLED OFFLINE MASTER BRAIN",
+            "The Full Offline APK includes the pinned Qwen3.5-2B GGUF weights. On first launch DEADSHOT copies the bundled model into app-private storage, verifies the GGUF header and pinned SHA-256, checks available RAM, then loads the local text engine. This setup does not require mobile data or a separate model download. Keep at least 1 GiB free."
         )
         SecurityNote(
             "CREATOR PROJECT PRIVACY",

@@ -1079,7 +1079,7 @@ fun AssistantChatScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("Open Security to download Qwen3.5-2B once into private storage and load it, or configure the optional online provider.", color = AiMuted, fontSize = 12.sp)
+                        Text("The app is verifying and installing the Qwen3.5-2B bundle included in this APK. No separate internet download is needed. If setup is blocked, open Security and retry the offline install.", color = AiMuted, fontSize = 12.sp)
                         Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
                     }
                 }
@@ -1733,12 +1733,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     fun downloadQwenModel() {
         scope.launch {
             busy = true
-            operationMessage = "Downloading the pinned Qwen3.5-2B model. The download can resume after a network interruption; keep at least 1 GiB free."
-            val result = runCatchingCancellable { runtime.downloadQwen35MasterBrainBundle() }
+            operationMessage = "Installing the Qwen3.5-2B weights already bundled in this APK. This step uses local storage only; keep at least 1 GiB free."
+            val result = runCatchingCancellable { runtime.installBundledQwen35() }
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen text Master Brain downloaded and passed GGUF and SHA-256 integrity checks."
+                    "Bundled Qwen text Master Brain installed and passed GGUF and SHA-256 integrity checks."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
             )
@@ -1781,14 +1781,14 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
                         qwenInstalled -> "TEXT MODEL VERIFIED · READY TO LOAD"
-                        else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
+                        else -> "NOT INSTALLED · BUNDLED APK ASSET"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "The local text Master Brain is downloaded on owner request and stored privately after SHA-256 verification. Screen reading uses Android MediaProjection, Accessibility and on-device OCR; no Vision LLM is installed.",
+                    "The pinned Qwen3.5-2B weights are included in the Full Offline APK, copied into app-private storage and checked against the pinned SHA-256 before load. No separate model download is required. Screen reading uses Android MediaProjection, Accessibility and on-device OCR; no Vision LLM is installed.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -1801,7 +1801,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             if (busy) "PLEASE WAIT…"
-                            else "DOWNLOAD QWEN MASTER BRAIN"
+                            else "INSTALL BUNDLED QWEN MASTER BRAIN"
                         )
                     }
                 }
@@ -1903,7 +1903,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
         Text("Screen reading uses Android OCR + Accessibility and does not load image-vision weights into RAM.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
-        Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("This Full Offline APK includes the Qwen3.5-2B GGUF weights. First-run setup copies and verifies them in app-private storage without using mobile data. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
         Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)

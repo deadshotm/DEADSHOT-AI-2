@@ -16,7 +16,7 @@ Stabilize the single-APK personal assistant before expanding the Content Creatio
    - Establish repeatable unit-test, lint, APK assembly and package-inventory gates.
 2. **Master Brain and model lifecycle**
    - Verify one shared Qwen runtime and provider routing.
-   - Verify bundled text model/projector installation, SHA-256, atomic recovery and low-storage handling.
+   - Verify the bundled Qwen text model installation, SHA-256, atomic recovery, RAM preflight and low-storage handling. No vision projector is part of the approved Master Brain; screen reading stays Android OCR + Accessibility.
    - Keep vision projector lazy-loaded and release native resources after vision work.
 3. **Voice and wake interaction**
    - Verify wake-word, VAD, ASR and Bengali/English TTS assets and runtime adapters.
@@ -91,5 +91,5 @@ CI can validate compilation, unit tests, lint and APK packaging. It cannot prove
 - CI is configured to run unit tests, Android lint and debug APK assembly together.
 - **Still open and not to be marked complete:** Tiny-Swara native Android runtime (Bengali eSpeak-NG/IPA frontend, vocabulary mapping, ONNX Runtime integration and source-filter waveform synthesis); Mithi Tiny native Android preprocessing/inference adapter (the upstream safetensors/Python pipeline and browser-demo ONNX graphs are not a drop-in Android TTS runtime); device-level voice selection and audio-quality checks; broader first-run diagnostics; and physical-device acceptance.
 - The workflow approval/resume path is now command-driven and per-step. A dedicated visual approval button/panel is still not implemented.
-- CI success cannot replace manual acceptance on the Infinix HOT 11S: offline Qwen inference, Bengali/English speech, wake-word false-positive/false-negative behavior, microphone permission revocation, Accessibility actions, MediaProjection, process death, OEM background limits, low-memory recovery, thermal behavior and long-session stability.
+- CI success cannot replace manual acceptance on the Infinix HOT 11S: offline Qwen inference, Bengali/English speech, wake-word false-positive/false-negative behavior, microphone permission revocation, Accessibility actions, MediaProjection, process death, OEM background limits, low-memory recovery, thermal behavior and long-session stability. The bundled Qwen startup path is code-integrated and hash-checked; actual native load/inference on this device remains unverified.
 - Phase 2 remains blocked until Phase 1 candidate review and explicit owner approval.

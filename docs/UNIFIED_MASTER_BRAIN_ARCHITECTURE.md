@@ -13,7 +13,7 @@ Qwen is not itself the video editor, voice synthesizer, browser, phone-control s
 
 ## 2. One APK and bundled Qwen model
 
-The release target is a Full Offline APK containing the pinned Qwen3.5-2B Q4_K_M text model, its matching Qwen vision projector and the required arm64 native runtime. First launch must not require a model download or cloud login to activate the local Brain.
+The release target is a Full Offline APK containing the pinned Qwen3.5-2B Q4_K_M text model and required ARM64 CPU native runtime. The approved design has no vision projector or second VLM; screen reading uses Android OCR, Accessibility and owner-started MediaProjection. First launch must not require a model download or cloud login to activate the local Brain.
 
 Before bundling:
 - Pin the exact upstream revision, file size, licence and SHA-256 for both model files.
@@ -24,7 +24,7 @@ Before bundling:
 - Avoid duplicate model copies in APK assets and app storage after verified installation.
 - Confirm actual package size, install/extraction storage, build-host limits, distribution limits and update size.
 
-Current repository reality: the text model is downloaded on demand with a 1.0–1.5 GiB safety range; the vision projector is already represented as a bundled asset in the 300–400 MiB range. Bundling the text model materially increases APK size and install/extraction storage. If a single APK becomes impractical, deliver one owner-downloadable offline installer package that installs the same app and model together; do not silently revert to mandatory cloud model download.
+Current repository reality on the current Creator/Phase One branch: the pinned Qwen text weights are bundled in the Full Offline APK, copied into app-private storage by a strict no-network installer, then checked for GGUF header and pinned SHA-256 before loading. No vision projector is required or loaded. The native model remains RAM-bound and must pass inference acceptance on the target handset.
 
 ## 3. One shared Master Brain
 
@@ -65,7 +65,7 @@ Keep engines independent behind stable interfaces. Each engine declares ID/versi
 - Return playable audio files and a voice manifest; narration text is not audio.
 
 ### Vision Engine
-- Use the Qwen vision projector only when image/screen analysis is requested.
+- Keep visual/screen understanding separate from the Qwen text brain: use Android OCR, Accessibility and permission-gated MediaProjection; do not add a projector or second VLM.
 - Load it lazily; do not load it during normal text chat.
 - Check additional RAM before initialization and release it under resource pressure.
 - Enforce screen-capture consent, Android permissions and temporary-image cleanup.
@@ -86,7 +86,7 @@ Keep engines independent behind stable interfaces. Each engine declares ID/versi
 - Preserve the current timeline, Canvas motion renderer, MP4 preview/export, evidence ledger, trusted asset library and narration pipeline.
 - Require a matching visual for each narration unit where the storyboard demands it.
 - Distinguish procedural motion graphics from generative footage.
-- Add chart/map rendering only when typed, source-linked datasets are supplied.
+- Render charts/maps only from typed, source-claim-linked datasets supplied by verified research or owner-reviewed data; missing datasets must block preview.
 - Complete licensed music/SFX, full soundtrack mixing, LUFS/true-peak QA and device performance work before claiming full cinematic audio.
 - Preview first; bind owner approval to the exact preview and timeline hashes before final export.
 
@@ -183,7 +183,7 @@ Online optional: fresh web research, cloud model fallback, remote asset retrieva
 - Capture baseline APK size, model asset size, memory, cold-start and runtime measurements.
 
 ### Phase 1 — Full Offline Qwen bundle
-- Pin and licence-review Qwen text weights and matching projector.
+- Pin and licence-review the Qwen text weights and ARM64 CPU runtime; do not package a projector or VLM.
 - Add text GGUF to the APK asset pipeline, no-compress rules and build-time hash/size verification.
 - Replace mandatory first-run download with verified atomic extraction and installation.
 - Retain optional manual model import only as advanced recovery/developer functionality.
@@ -218,8 +218,8 @@ Online optional: fresh web research, cloud model fallback, remote asset retrieva
 ## 12. Definition of done
 
 The architecture is implemented only when:
-1. One Full Offline APK installs the pinned Qwen text and vision bundle without a model download.
-2. The shared Qwen runtime loads, runs, unloads and recovers reliably.
+1. One Full Offline APK contains the pinned Qwen text model and ARM64 runtime and installs the model without a network download.
+2. The shared Qwen runtime loads, runs, unloads and recovers reliably on the target Infinix device.
 3. Every visible skill has a real adapter, passing health check and honest capability state.
 4. End-to-end workflows exchange validated artifacts rather than simulated completion messages.
 5. Approval gates cannot be bypassed.
