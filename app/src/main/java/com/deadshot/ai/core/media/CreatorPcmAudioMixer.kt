@@ -22,7 +22,8 @@ data class CreatorAudioMixTrack(
     val fadeInFrames: Long = 0L,
     val fadeOutFrames: Long = 0L,
     /** Optional source-duration cap, measured in output sample frames. */
-    val maxDurationFrames: Long? = null
+    val maxDurationFrames: Long? = null,
+    val sourceStartFrame: Long = 0L
 )
 
 data class CreatorPcmWavFormat(
