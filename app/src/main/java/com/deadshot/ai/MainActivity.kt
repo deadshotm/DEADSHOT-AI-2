@@ -790,8 +790,8 @@ private fun SecurityScreen(
     val bootstrapStatus by runtime.offlineBootstrapStatus.collectAsState()
     val health = runtime.brain.health()
     val providerStatus = when {
-        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL + QWEN CLOUD ONLINE READY"
-        health.optionalOnlineModelReady -> "QWEN CLOUD ONLINE READY"
+        health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL READY · GEMINI KEY SAVED"
+        health.optionalOnlineModelReady -> "GEMINI KEY SAVED · LIVE TEST REQUIRED"
         health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
         else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
     }
@@ -824,7 +824,7 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "ONLINE PROVIDER",
             providerStatus,
-            "Manage optional Qwen Cloud credentials and data-routing preferences.",
+            "Manage Gemini API credentials and data-routing preferences. A saved key is not reported as live until the connection test succeeds.",
             onProviderSettings
         )
         Card(
