@@ -126,6 +126,22 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
+    /** A server-expired session cannot be resumed; require an explicit fresh owner approval. */
+    @Synchronized fun invalidateExpiredUploadSession(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        return job.copy(
+            state = CreatorYouTubeJobState.FAILED,
+            approval = null,
+            uploadSessionUrl = null,
+            uploadedBytes = 0L,
+            uploadTotalBytes = 0L,
+            lastError = reason.take(1_000),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        ).also(::write)
+    }
+
     /** Keep the pending session intact on network interruption so the next run can query and resume it. */
     @Synchronized fun recordUploadInterruption(id: String, reason: String): CreatorYouTubePublishJob {
         require(reason.isNotBlank())
