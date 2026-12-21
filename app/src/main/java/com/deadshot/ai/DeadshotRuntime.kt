@@ -5,7 +5,6 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.ModelRequest
-import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.brain.DataSensitivity
 import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.TaskOrchestrator
