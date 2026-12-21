@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main, architecture/unified-master-brain]
+    branches: [main, architecture/unified-master-brain, fix/phase-one-photo-bugs]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
