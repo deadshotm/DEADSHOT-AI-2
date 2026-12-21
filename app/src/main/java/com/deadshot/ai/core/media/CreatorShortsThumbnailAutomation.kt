@@ -157,20 +157,21 @@ class CreatorShortsThumbnailAutomation(
         endFrame: Long,
         index: Int
     ): CreatorTimelineProject {
+        val beatMap = linkedMapOf<String, String>()
         val selectedBeats = source.narrationBeats.mapNotNull { beat ->
-            val end = safeEnd(beat.startFrame, beat.durationFrames)
+            val beatEnd = safeEnd(beat.startFrame, beat.durationFrames)
             val overlapStart = max(startFrame, beat.startFrame)
-            val overlapEnd = min(end, endFrame)
-            if (overlapEnd <= overlapStart) null else beat.copy(
-                id = "s$index-${beat.id.take(48)}",
-                startFrame = overlapStart - startFrame,
-                durationFrames = overlapEnd - overlapStart
-            )
+            val overlapEnd = min(beatEnd, endFrame)
+            if (overlapEnd <= overlapStart) null else {
+                val newId = "s$index-${beat.id.take(48)}"
+                beatMap[beat.id] = newId
+                beat.copy(
+                    id = newId,
+                    startFrame = overlapStart - startFrame,
+                    durationFrames = overlapEnd - overlapStart
+                )
+            }
         }
-        val beatMap = source.narrationBeats.mapIndexedNotNull { index, beat ->
-            val end = safeEnd(beat.startFrame, beat.durationFrames)
-            if (overlaps(startFrame, endFrame, beat.startFrame, end)) beat.id to selectedBeats[indexSafeIndex(index, source.narrationBeats, startFrame, endFrame)].id else null
-        }.toMap()
         val selectedClips = source.clips.filter { it.track.isVisual }.mapNotNull { clip ->
             val clipEnd = safeEnd(clip.startFrame, clip.durationFrames)
             val overlapStart = max(startFrame, clip.startFrame)
@@ -211,22 +212,6 @@ class CreatorShortsThumbnailAutomation(
             clips = selectedClips,
             dataVisuals = dataVisuals
         )
-    }
-
-    private fun indexSafeIndex(
-        originalIndex: Int,
-        beats: List<CreatorNarrationBeat>,
-        start: Long,
-        end: Long
-    ): Int {
-        val beat = beats[originalIndex]
-        val beatEnd = safeEnd(beat.startFrame, beat.durationFrames)
-        val selectedBefore = beats.take(originalIndex).count {
-            overlaps(start, end, it.startFrame, safeEnd(it.startFrame, it.durationFrames))
-        }
-        return selectedBefore.coerceAtMost(beats.count {
-            overlaps(start, end, it.startFrame, safeEnd(it.startFrame, it.durationFrames))
-        } - 1)
     }
 
     private fun cropAudioTracks(
