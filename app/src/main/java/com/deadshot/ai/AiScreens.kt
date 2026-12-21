@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardActions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -237,6 +241,7 @@ fun AssistantChatScreen(
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
     var showPrivacyControls by remember { mutableStateOf(false) }
@@ -596,7 +601,7 @@ fun AssistantChatScreen(
                     }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
-                    scope.launch {
+                    generationJob = scope.launch {
                         val approvalCommand = Regex(
                             "^APPROVE SAVED CREATOR WORKFLOW ([A-Za-z0-9._-]{4,64}) STEP ([A-Za-z0-9._-]{1,64})$"
                         ).matchEntire(prompt.trim())
@@ -1229,7 +1234,7 @@ fun AssistantChatScreen(
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -1499,7 +1504,8 @@ fun AssistantChatScreen(
                     minLines = 1,
                     maxLines = 5,
                     shape = RoundedCornerShape(22.dp),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (!busy) submitPrompt() })
                 )
                 OutlinedButton(
                     onClick = {
@@ -1527,9 +1533,12 @@ fun AssistantChatScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+                enabled = busy || draft.isNotBlank(),
+                onClick = {
+                    if (busy) generationJob?.cancel(CancellationException("Stopped by owner."))
+                    else submitPrompt()
+                }
+            ) { Text(if (busy) "STOP GENERATION" else "SEND MESSAGE") }
             if (!connected) {
                 Text(
                     "No AI provider is ready yet. You can type a message; DEADSHOT will show the exact setup/request error when you send it.",
