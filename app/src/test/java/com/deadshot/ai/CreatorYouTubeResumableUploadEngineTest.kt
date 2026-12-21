@@ -179,3 +179,69 @@ class CreatorYouTubeResumableUploadEngineTest {
         }
     }
 }
+
+ 
+    @Test
+    fun expiredServerSessionClearsCheckpointAndRequiresFreshOwnerApproval() {
+        val root = temporary.newFolder("expired-session")
+        val media = temporary.newFile("documentary.mp4").apply {
+            writeBytes(ByteArray(512 * 1024) { (it % 193).toByte() })
+        }
+        val approved = createApprovedJob(root, media)
+        val store = CreatorYouTubePublishJobStore(root, Protector())
+        var sessionCount = 0
+        val expiredTransport = object : CreatorYouTubeResumableUploadTransport {
+            override suspend fun createSession(metadata: CreatorYouTubeMetadata, totalBytes: Long): String {
+                sessionCount += 1
+                return "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=expired-session"
+            }
+
+            override suspend fun querySession(
+                sessionUrl: String,
+                totalBytes: Long
+            ): CreatorYouTubeUploadServerState {
+                throw CreatorYouTubeUploadSessionExpiredException("Session expired in test.")
+            }
+
+            override suspend fun uploadChunk(
+                sessionUrl: String,
+                file: File,
+                startOffset: Long,
+                chunkBytes: Int,
+                totalBytes: Long
+            ): CreatorYouTubeUploadServerState = error("An expired session must never receive file bytes.")
+        }
+        val engine = CreatorYouTubeResumableUploadEngine(expiredTransport, store, 256 * 1024)
+
+        try {
+            kotlinx.coroutines.runBlocking { engine.upload(approved.id, media) }
+            fail("An expired YouTube session must stop the transfer.")
+        } catch (error: CreatorYouTubeUploadSessionExpiredException) {
+            assertTrue(error.message!!.contains("expired"))
+        }
+
+        val failed = store.get(approved.id)!!
+        assertEquals(CreatorYouTubeJobState.FAILED, failed.state)
+        assertNull(failed.approval)
+        assertNull(failed.uploadSessionUrl)
+        assertEquals(0L, failed.uploadedBytes)
+        assertEquals(0L, failed.uploadTotalBytes)
+        assertEquals(1, sessionCount)
+
+        try {
+            kotlinx.coroutines.runBlocking { engine.upload(approved.id, media) }
+            fail("A new session must not be created without fresh owner approval.")
+        } catch (_: IllegalArgumentException) {
+            // beginUpload rejects the cleared approval before another network session is created.
+        }
+        assertEquals(1, sessionCount)
+
+        val now = System.currentTimeMillis()
+        store.approve(
+            approved.id,
+            CreatorYouTubePublishApproval(
+                approved.videoSha256, approved.metadataSha256, CreatorYouTubeVisibility.PRIVATE, now, true
+            )
+        )
+        assertEquals(CreatorYouTubeJobState.APPROVED, store.get(approved.id)!!.state)
+    }
