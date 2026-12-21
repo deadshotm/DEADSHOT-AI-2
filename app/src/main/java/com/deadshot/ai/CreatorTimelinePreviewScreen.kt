@@ -220,6 +220,13 @@ fun CreatorTimelinePreviewScreen(
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
         finalFile = loaded.finalExport?.file
+        val deliveryDirectory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+        shortFiles = (1..3).map { File(deliveryDirectory, "short-${it.toString().padStart(2, '0')}.mp4") }.filter { it.isFile && it.length() > 0L }
+        thumbnailFiles = deliveryDirectory.listFiles()?.filter {
+            it.isFile && it.name.matches(Regex("thumbnail-[0-9]{2}\\.jpg")) && it.length() > 0L
+        }?.sortedBy { it.name }.orEmpty()
+        metadataFile = File(deliveryDirectory, "Creator-Metadata.txt").takeIf { it.isFile && it.length() > 0L }
+        deliveryZip = File(deliveryDirectory, "final-delivery.zip").takeIf { it.isFile && it.length() > 0L }
         approval = loaded.approval
         trust = loaded.trust
         evidenceRecords = loaded.evidence
