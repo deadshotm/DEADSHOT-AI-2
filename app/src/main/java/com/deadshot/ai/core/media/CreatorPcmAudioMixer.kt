@@ -224,8 +224,8 @@ class CreatorPcmAudioMixer {
         tracks.forEach { track ->
             require(track.file.isFile && track.file.canRead()) { "Audio source is missing or unreadable." }
             require(track.startFrame >= 0L && track.fadeInFrames >= 0L && track.fadeOutFrames >= 0L &&
-                (track.maxDurationFrames == null || track.maxDurationFrames > 0L)) {
-                "Audio offsets and fade durations cannot be negative."
+                (track.maxDurationFrames == null || track.maxDurationFrames > 0L) && track.sourceStartFrame >= 0L) {
+                "Audio offsets, source offsets and fade durations cannot be negative."
             }
             require(track.gain.isFinite() && track.gain in 0f..4f) {
                 "Track gain must be a finite value between 0 and 4."
