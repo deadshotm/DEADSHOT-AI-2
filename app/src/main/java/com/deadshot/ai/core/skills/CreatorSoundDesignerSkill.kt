@@ -9,13 +9,11 @@ import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
 import com.deadshot.ai.core.media.CreatorPcmPeakMaster
 import com.deadshot.ai.core.media.CreatorPcmWavReader
-import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
-import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
+import com.deadshot.ai.core.media.CreatorTimelineAudioTrackResolver
 import kotlinx.coroutines.CancellationException
 import java.io.File
-import java.math.BigInteger
 import java.security.MessageDigest
 
 /**
@@ -48,7 +46,7 @@ class CreatorSoundDesignerSkill(
         require(manifest.chunks.isNotEmpty()) { "The narration manifest contains no audio tracks." }
 
         val project = timelineStore?.load(projectId)
-        val licensedStems = if (project == null) emptyList() else loadLicensedTimelineStems(project)
+        val licensedStems = if (project == null) emptyList() else CreatorTimelineAudioTrackResolver.resolve(project, CreatorTrustedAssetLibrary(File(projectsRootDirectory, "${project.id}/assets").canonicalFile), OUTPUT_SAMPLE_RATE)
         val mixTracks = manifest.chunks + licensedStems.map { it.track }
 
         val outputDirectory = File(projectsRootDirectory, "$projectId/generated/audio").canonicalFile
@@ -124,98 +122,6 @@ class CreatorSoundDesignerSkill(
         Result.failure(error)
     }
 
-    private data class LicensedStem(
-        val track: CreatorAudioMixTrack,
-        val role: CreatorAudioRole,
-        val record: com.deadshot.ai.core.media.CreatorTrustedAssetRecord
-    )
-
-    private fun loadLicensedTimelineStems(project: CreatorTimelineProject): List<LicensedStem> {
-        require(project.id.matches(Regex("[A-Za-z0-9._-]{4,64}"))) { "Timeline project ID is invalid." }
-        val fpsNumerator = project.canvas.frameRateNumerator
-        val fpsDenominator = project.canvas.frameRateDenominator
-        require(fpsNumerator > 0 && fpsDenominator > 0 &&
-            fpsNumerator.toDouble() / fpsDenominator.toDouble() <= 60.0
-        ) { "Timeline frame rate is invalid for audio stem placement." }
-        val audioClips = project.clips.filter {
-            it.track == CreatorTimelineTrack.MUSIC ||
-                it.track == CreatorTimelineTrack.AMBIENCE ||
-                it.track == CreatorTimelineTrack.SOUND_EFFECTS
-        }
-        if (audioClips.isEmpty()) return emptyList()
-        val timelineAssets = project.assets.associateBy { it.id }
-        require(timelineAssets.size == project.assets.size) { "Timeline contains duplicate asset IDs." }
-        val library = CreatorTrustedAssetLibrary(File(projectsRootDirectory, "${project.id}/assets").canonicalFile)
-
-        return audioClips.map { clip ->
-            val clipEnd = Math.addExact(clip.startFrame, clip.durationFrames)
-            val totalFadeFrames = Math.addExact(clip.audioFadeInFrames, clip.audioFadeOutFrames)
-            require(clip.startFrame >= 0L && clip.durationFrames > 0L && clipEnd <= project.durationFrames) {
-                "Audio clip ${clip.id} is outside the saved project duration."
-            }
-            require(clip.audioGain.isFinite() && clip.audioGain in 0f..4f &&
-                clip.audioFadeInFrames >= 0L && clip.audioFadeOutFrames >= 0L &&
-                totalFadeFrames <= clip.durationFrames
-            ) { "Audio clip ${clip.id} has invalid gain or fade settings." }
-            require(clip.assetIds.size == 1) {
-                "Audio clip ${clip.id} must reference exactly one trusted WAV asset."
-            }
-            val assetId = clip.assetIds.single()
-            val declared = timelineAssets[assetId]
-                ?: throw IllegalArgumentException("Audio clip ${clip.id} references an undeclared timeline asset.")
-            val record = library.record(assetId)
-            require(record.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE &&
-                !record.licenseEvidence.isNullOrBlank()
-            ) { "Audio asset $assetId is not cleared for commercial use with recorded licence evidence." }
-            require(record.sha256.equals(declared.sha256, ignoreCase = true) &&
-                record.sourceReference == declared.sourceReference
-            ) { "Audio asset $assetId does not match its saved timeline provenance/hash." }
-            require(record.mimeType == "audio/wav") {
-                "Audio asset $assetId is not a WAV file. Compressed audio decoding is not yet part of this offline mixer."
-            }
-            val file = library.resolve(assetId)
-            val format = CreatorPcmWavReader.inspect(file)
-            require(format.channels in 1..2 && format.bitsPerSample == 16) {
-                "Audio asset $assetId must be 16-bit mono/stereo PCM WAV."
-            }
-            val role = when (clip.track) {
-                CreatorTimelineTrack.MUSIC -> CreatorAudioRole.MUSIC
-                CreatorTimelineTrack.AMBIENCE -> CreatorAudioRole.AMBIENCE
-                CreatorTimelineTrack.SOUND_EFFECTS -> CreatorAudioRole.SOUND_EFFECT
-                else -> error("Unsupported timeline audio role.")
-            }
-            val roleGain = when (role) {
-                CreatorAudioRole.MUSIC -> MUSIC_BASE_GAIN
-                CreatorAudioRole.AMBIENCE -> AMBIENCE_BASE_GAIN
-                CreatorAudioRole.SOUND_EFFECT -> SFX_BASE_GAIN
-                CreatorAudioRole.NARRATION -> 1f
-            }
-            val gain = (roleGain * clip.audioGain).coerceIn(0f, 4f)
-            LicensedStem(
-                track = CreatorAudioMixTrack(
-                    file = file,
-                    role = role,
-                    startFrame = timelineFramesToOutputFrames(clip.startFrame, fpsNumerator, fpsDenominator),
-                    gain = gain,
-                    fadeInFrames = timelineFramesToOutputFrames(clip.audioFadeInFrames, fpsNumerator, fpsDenominator),
-                    fadeOutFrames = timelineFramesToOutputFrames(clip.audioFadeOutFrames, fpsNumerator, fpsDenominator),
-                    maxDurationFrames = timelineFramesToOutputFrames(clip.durationFrames, fpsNumerator, fpsDenominator)
-                ),
-                role = role,
-                record = record
-            )
-        }
-    }
-
-    private fun timelineFramesToOutputFrames(frames: Long, fpsNumerator: Int, fpsDenominator: Int): Long {
-        require(frames >= 0L)
-        val denominator = BigInteger.valueOf(fpsNumerator.toLong())
-        val numerator = BigInteger.valueOf(frames)
-            .multiply(BigInteger.valueOf(OUTPUT_SAMPLE_RATE.toLong()))
-            .multiply(BigInteger.valueOf(fpsDenominator.toLong()))
-        return numerator.add(denominator.divide(BigInteger.valueOf(2L))).divide(denominator).longValueExact()
-    }
-
     private fun sha256(file: File): String = file.inputStream().use { input ->
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(128 * 1024)
@@ -230,9 +136,6 @@ class CreatorSoundDesignerSkill(
     private companion object {
         const val OUTPUT_SAMPLE_RATE = 48_000
         const val OUTPUT_CHANNELS = 2
-        const val MUSIC_BASE_GAIN = 0.22f
-        const val AMBIENCE_BASE_GAIN = 0.30f
-        const val SFX_BASE_GAIN = 0.40f
         val WORKFLOW_ID = Regex("(?m)^WORKFLOW:[ \\t]*([A-Za-z0-9._-]{4,64})[ \\t]*$")
     }
 }

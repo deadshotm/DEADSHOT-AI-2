@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
+import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -58,13 +59,16 @@ import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
 import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
+import com.deadshot.ai.core.media.CreatorTimelineAsset
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineDataVisual
 import com.deadshot.ai.core.media.CreatorChartType
 import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorTimelineDataVisualDraftParser
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
+import com.deadshot.ai.core.media.CreatorTimelineAudioTrackResolver
 import com.deadshot.ai.core.media.CreatorTimelineTrustContext
+import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import kotlinx.coroutines.CancellationException
@@ -77,6 +81,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToLong
 
 private val PreviewBackground = Color(0xFF07090D)
 private val PreviewPanel = Color(0xFF141A24)
@@ -142,6 +147,12 @@ fun CreatorTimelinePreviewScreen(
     var dataVisualSubtitle by remember(projectId) { mutableStateOf("") }
     var dataVisualClaimId by remember(projectId) { mutableStateOf("") }
     var dataVisualRows by remember(projectId) { mutableStateOf("") }
+    var audioAssetId by remember(projectId) { mutableStateOf("") }
+    var audioTrack by remember(projectId) { mutableStateOf(CreatorTimelineTrack.MUSIC) }
+    var audioStartSeconds by remember(projectId) { mutableStateOf("0") }
+    var audioGain by remember(projectId) { mutableStateOf("1") }
+    var audioFadeInSeconds by remember(projectId) { mutableStateOf("0") }
+    var audioFadeOutSeconds by remember(projectId) { mutableStateOf("0") }
     var assetRecords by remember(projectId) { mutableStateOf<List<CreatorTrustedAssetRecord>>(emptyList()) }
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var assetDescriptionText by remember(projectId) { mutableStateOf("") }
@@ -240,7 +251,7 @@ fun CreatorTimelinePreviewScreen(
                     previewPipeline.renderPreview(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = withContext(Dispatchers.IO) { narrationTracks + CreatorTimelineAudioTrackResolver.resolve(selected, assetLibrary).map { it.track } },
                         destination = destination,
                         assetFrameProvider = frameProvider,
                         onProgress = { label, completed, total ->
@@ -282,6 +293,7 @@ fun CreatorTimelinePreviewScreen(
                             "image/webp" -> "webp"
                             "video/mp4" -> "mp4"
                             "video/webm" -> "webm"
+                            "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
                             else -> throw IllegalArgumentException("Unsupported media type: ${mime ?: "unknown"}")
                         }
                         val temporary = File.createTempFile("deadshot-import-", ".$extension", context.cacheDir)
@@ -298,7 +310,8 @@ fun CreatorTimelinePreviewScreen(
                     }
                     assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
                     assetDescriptionText = ""
-                    stage = "Imported ${imported.id}. AI matching uses your description; rights remain UNREVIEWED until you provide license evidence."
+                    if (imported.mimeType == "audio/wav") audioAssetId = imported.id
+                    stage = "Imported ${imported.id}. Rights remain UNREVIEWED until you provide license evidence."
                 } catch (failure: Exception) {
                     errorMessage = failure.message ?: "Asset import failed."
                 } finally { busy = false }
@@ -321,6 +334,90 @@ fun CreatorTimelinePreviewScreen(
                 stage = "Commercial rights evidence saved for $assetId; timeline trust recalculated."
             } catch (failure: Exception) {
                 errorMessage = failure.message ?: "Asset rights review failed."
+            } finally { busy = false }
+        }
+    }
+
+    fun addTimelineAudioClip() {
+        val selected = project ?: return
+        if (busy) return
+        val selectedId = audioAssetId.trim()
+        val startSeconds = audioStartSeconds.toDoubleOrNull()
+        val gain = audioGain.toFloatOrNull()
+        val fadeInSeconds = audioFadeInSeconds.toDoubleOrNull()
+        val fadeOutSeconds = audioFadeOutSeconds.toDoubleOrNull()
+        if (selectedId.isBlank() || startSeconds == null || gain == null || fadeInSeconds == null || fadeOutSeconds == null ||
+            !startSeconds.isFinite() || startSeconds < 0.0 || !gain.isFinite() || gain !in 0f..4f ||
+            !fadeInSeconds.isFinite() || fadeInSeconds < 0.0 || !fadeOutSeconds.isFinite() || fadeOutSeconds < 0.0
+        ) {
+            errorMessage = "Choose a WAV asset and enter valid non-negative times/fades and gain (0–4)."
+            return
+        }
+        busy = true
+        errorMessage = ""
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val record = assetLibrary.record(selectedId)
+                    require(record.mimeType == "audio/wav") { "Choose an imported WAV audio asset." }
+                    require(record.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE &&
+                        !record.licenseEvidence.isNullOrBlank()) {
+                        "Clear this WAV asset's commercial-use rights and record evidence before adding it to the timeline."
+                    }
+                    val format = CreatorPcmWavReader.inspect(assetLibrary.resolve(selectedId))
+                    require(format.channels in 1..2 && format.bitsPerSample == 16) {
+                        "Audio must be 16-bit mono/stereo PCM WAV."
+                    }
+                    require(selected.canvas.frameRateNumerator > 0 && selected.canvas.frameRateDenominator > 0) {
+                        "Timeline frame rate is invalid."
+                    }
+                    val fps = selected.canvas.frameRateNumerator.toDouble() / selected.canvas.frameRateDenominator.toDouble()
+                    require(fps.isFinite() && fps > 0.0 && fps <= 60.0) { "Timeline frame rate is invalid." }
+                    val startFrame = (startSeconds * fps).roundToLong()
+                    require(startFrame in 0 until selected.durationFrames) { "Audio start time must be inside the project duration." }
+                    val sourceSeconds = format.frameCount.toDouble() / format.sampleRate.toDouble()
+                    val durationFrames = minOf((sourceSeconds * fps).roundToLong(), selected.durationFrames - startFrame)
+                    require(durationFrames > 0L) { "WAV contains no usable audio at this timeline position." }
+                    val fadeInFrames = (fadeInSeconds * fps).roundToLong()
+                    val fadeOutFrames = (fadeOutSeconds * fps).roundToLong()
+                    require(Math.addExact(fadeInFrames, fadeOutFrames) <= durationFrames) {
+                        "Fade-in and fade-out together cannot exceed the audio clip duration."
+                    }
+                    val existing = selected.assets.firstOrNull { it.id == record.id }
+                    require(existing == null || (existing.sha256.equals(record.sha256, true) &&
+                        existing.sourceReference == record.sourceReference)) {
+                        "This WAV asset ID is already bound to different content/provenance in the timeline."
+                    }
+                    Triple(record, CreatorTimelineClip(
+                        id = "audio-${System.currentTimeMillis()}",
+                        track = audioTrack,
+                        startFrame = startFrame,
+                        durationFrames = durationFrames,
+                        assetIds = listOf(record.id),
+                        audioGain = gain,
+                        audioFadeInFrames = fadeInFrames,
+                        audioFadeOutFrames = fadeOutFrames
+                    ), existing == null)
+                }
+                val record = prepared.first
+                val clip = prepared.second
+                val updated = selected.copy(
+                    assets = if (prepared.third) selected.assets + CreatorTimelineAsset(record.id, record.sha256, record.sourceReference) else selected.assets,
+                    clips = selected.clips + clip
+                )
+                withContext(Dispatchers.IO) {
+                    CreatorTimelineAudioTrackResolver.resolve(updated, assetLibrary)
+                    timelineStore.save(updated)
+                }
+                project = updated
+                artifact = null
+                approval = null
+                finalFile = null
+                reviewed = false
+                stage = "Added ${clip.track} clip ${clip.id}. Previous preview approval was invalidated; generate and review a new preview."
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Could not add the licensed audio clip."
             } finally { busy = false }
         }
     }
@@ -558,7 +655,7 @@ fun CreatorTimelinePreviewScreen(
                     verifiedExportCoordinator.exportAndInspect(
                         project = selected,
                         trust = trust,
-                        audioTracks = narrationTracks,
+                        audioTracks = withContext(Dispatchers.IO) { narrationTracks + CreatorTimelineAudioTrackResolver.resolve(selected, assetLibrary).map { it.track } },
                         approval = receipt,
                         destination = destination,
                         assetFrameProvider = frameProvider,
@@ -641,17 +738,17 @@ fun CreatorTimelinePreviewScreen(
             OutlinedTextField(
                 value = assetDescriptionText,
                 onValueChange = { assetDescriptionText = it },
-                label = { Text("What does this video show? Add source/provenance details") },
+                label = { Text("What does this asset show or contain? Add source/provenance details") },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy,
-                supportingText = { Text("This description helps the scene planner match the right footage. Do not enter passwords or private data.") }
+                supportingText = { Text("Describe the imported media and its source. Only import material you are allowed to use; do not enter passwords or private data.") }
             )
             OutlinedButton(
-                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm")) },
+                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm", "audio/wav")) },
                 enabled = !busy && assetDescriptionText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("IMPORT DESCRIBED VIDEO ASSET")
+                Text("IMPORT DESCRIBED VIDEO / WAV ASSET")
             }
             if (assetRecords.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }) {
                 OutlinedTextField(
@@ -668,6 +765,54 @@ fun CreatorTimelinePreviewScreen(
                     }
                 }
             }
+            val wavAssets = assetRecords.filter { it.mimeType == "audio/wav" }
+            StatusPanel(
+                title = "TIMELINE SOUNDTRACK ASSETS · ${wavAssets.size} WAV FILES",
+                body = if (wavAssets.isEmpty()) "Import 16-bit mono/stereo PCM WAV music, ambience or sound effects. Commercial-use licence evidence is required."
+                    else wavAssets.joinToString("\\n") { "${it.id} · ${it.rights} · ${it.byteCount / 1024L} KB · ${it.sourceReference.take(72)}" },
+                warning = wavAssets.any { it.rights != CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE }
+            )
+            if (wavAssets.isNotEmpty()) {
+                OutlinedTextField(value = audioAssetId, onValueChange = { audioAssetId = it },
+                    label = { Text("WAV asset ID") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                Text("AUDIO ROLE", color = PreviewMuted, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(CreatorTimelineTrack.MUSIC, CreatorTimelineTrack.AMBIENCE, CreatorTimelineTrack.SOUND_EFFECTS).forEach { role ->
+                        OutlinedButton(onClick = { audioTrack = role }, enabled = !busy) {
+                            Text(if (audioTrack == role) "✓ ${role.name}" else role.name)
+                        }
+                    }
+                }
+                OutlinedTextField(value = audioStartSeconds, onValueChange = { audioStartSeconds = it },
+                    label = { Text("Start time (seconds)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                OutlinedTextField(value = audioGain, onValueChange = { audioGain = it },
+                    label = { Text("Clip gain (0–4; safe role gain is applied automatically)") },
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = audioFadeInSeconds, onValueChange = { audioFadeInSeconds = it },
+                        label = { Text("Fade in (s)") }, modifier = Modifier.weight(1f), enabled = !busy)
+                    OutlinedTextField(value = audioFadeOutSeconds, onValueChange = { audioFadeOutSeconds = it },
+                        label = { Text("Fade out (s)") }, modifier = Modifier.weight(1f), enabled = !busy)
+                }
+                OutlinedButton(onClick = ::addTimelineAudioClip,
+                    enabled = !busy && wavAssets.any { it.id == audioAssetId.trim() && it.rights == CreatorAssetRights.CLEARED_FOR_COMMERCIAL_USE },
+                    modifier = Modifier.fillMaxWidth()) { Text("ADD RIGHTS-CLEARED WAV TO TIMELINE") }
+            }
+            val timelineAudioClips = projectValue.clips.filter {
+                it.track == CreatorTimelineTrack.MUSIC || it.track == CreatorTimelineTrack.AMBIENCE ||
+                    it.track == CreatorTimelineTrack.SOUND_EFFECTS
+            }
+            StatusPanel(
+                title = "TIMELINE AUDIO CLIPS · ${timelineAudioClips.size}",
+                body = if (timelineAudioClips.isEmpty()) "No music, ambience or SFX clips are attached yet."
+                    else timelineAudioClips.joinToString("\\n") {
+                        "${it.track} · ${it.id} · start ${it.startFrame}f · duration ${it.durationFrames}f · gain ${it.audioGain} · fades ${it.audioFadeInFrames}/${it.audioFadeOutFrames}f"
+                    },
+                warning = timelineAudioClips.any { clip ->
+                    projectValue.assets.none { asset -> asset.id in clip.assetIds } ||
+                        clip.assetIds.any { id -> id !in trust.commerciallyClearedAssetIds }
+                }
+            )
             StatusPanel(
                 title = "RESEARCH EVIDENCE REVIEW · ${evidenceRecords.size} CLAIMS",
                 body = if (evidenceRecords.isEmpty()) "No source-backed claims have been saved to this project's evidence ledger yet." else evidenceRecords.joinToString("\n\n") { "${it.claimId} · ${it.status}\n${it.claimText}\nSource: ${it.sourceTitle} · ${it.sourceUrl}\nEvidence: ${it.supportingExcerpt}" },
