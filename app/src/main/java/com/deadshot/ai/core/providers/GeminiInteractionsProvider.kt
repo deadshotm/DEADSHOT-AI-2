@@ -7,6 +7,7 @@ import com.deadshot.ai.core.brain.ModelResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -65,6 +66,9 @@ class GeminiInteractionsProvider(
                 setRequestProperty("x-goog-api-key", secret)
             }
             try {
+                // Disconnect the underlying HTTP stream immediately when Stop/cancellation
+                // cancels this request, rather than waiting for the 90-second read timeout.
+                currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
                 val payload = JSONObject()
                     .put("model", model)
                     .put("input", request.prompt)
