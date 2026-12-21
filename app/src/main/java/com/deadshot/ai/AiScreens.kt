@@ -1342,12 +1342,32 @@ fun AssistantChatScreen(
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 MarkdownMessage(line.text)
-                                if (!line.isUser) {
+                                if (line.isUser) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val index = lines.indexOfFirst { it.id == line.id }
+                                            if (index >= 0) {
+                                                draft = line.text
+                                                while (lines.size > index) lines.removeAt(lines.lastIndex)
+                                                persistConversationSnapshot()
+                                            }
+                                        }) { Text("EDIT") }
+                                    }
+                                } else {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             clipboard?.setPrimaryClip(ClipData.newPlainText("DEADSHOT response", line.text))
                                         }) { Text("COPY") }
+                                        TextButton(onClick = {
+                                            val userIndex = lines.indexOfLast { it.isUser && it.id < line.id }
+                                            if (userIndex >= 0 && !busy) {
+                                                val originalPrompt = lines[userIndex].text
+                                                while (lines.size > userIndex) lines.removeAt(lines.lastIndex)
+                                                persistConversationSnapshot()
+                                                submitPrompt(originalPrompt)
+                                            }
+                                        }, enabled = !busy) { Text("REGENERATE") }
                                         TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
                                     }
                                 }
