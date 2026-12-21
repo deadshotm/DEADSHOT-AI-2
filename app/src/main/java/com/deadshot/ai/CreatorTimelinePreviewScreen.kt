@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.media.CreatorCompressedAudioDecoder
+import com.deadshot.ai.core.media.CreatorShortsThumbnailAutomation
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -80,6 +81,8 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
 import com.deadshot.ai.core.workflow.sha256
 import com.deadshot.ai.core.workflow.CreatorYouTubeUploadWorker
+import com.deadshot.ai.core.workflow.CreatorDeliveryInput
+import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
