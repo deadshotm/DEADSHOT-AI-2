@@ -141,6 +141,72 @@ class LocalLlamaRuntime private constructor(context: Context) {
         } }
 
     /**
+     * Installs the pinned Qwen bundle already embedded in the release APK.
+     * This strict path never falls back to a network download, which keeps first-run
+     * offline setup independent of mobile data and avoids surprising large transfers.
+     */
+    suspend fun installBundledQwen35(): File =
+        modelFileMutex.withLock { withContext(Dispatchers.IO) {
+            val destination = File(modelDirectory, QWEN_FILE_NAME)
+            if (destination.isFile &&
+                destination.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES &&
+                CancellableFileDigest.sha256(destination).equals(QWEN_SHA256, ignoreCase = true)
+            ) {
+                validateGgufHeader(destination)
+                saveQwenSelection(destination)
+                return@withContext destination
+            }
+
+            val asset = "models/$QWEN_FILE_NAME"
+            val present = runCatching { appContext.assets.open(asset).use { true } }.getOrDefault(false)
+            if (!present) {
+                throw IOException("The pinned Qwen model is not embedded in this APK. No network download was started.")
+            }
+            val available = StatFs(modelDirectory.absolutePath).availableBytes
+            require(available >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
+                "Not enough free storage to install the bundled Qwen Master Brain. Keep at least 1 GiB free."
+            }
+
+            val part = File(modelDirectory, "$QWEN_FILE_NAME.bundle.part")
+            part.delete()
+            try {
+                appContext.assets.open(asset).buffered().use { input ->
+                    FileOutputStream(part, false).use { raw ->
+                        val output = java.io.BufferedOutputStream(raw, COPY_BUFFER_BYTES)
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_MODEL_BYTES) {
+                                "Bundled Qwen Master Brain exceeds the 1.5 GiB safety limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                        raw.fd.sync()
+                    }
+                }
+                require(part.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                    "Bundled Qwen Master Brain has an unexpected file size."
+                }
+                validateGgufHeader(part)
+                if (!CancellableFileDigest.sha256(part).equals(QWEN_SHA256, ignoreCase = true)) {
+                    throw IOException("Bundled Qwen Master Brain failed SHA-256 verification.")
+                }
+                replaceQwenFile(part, destination)
+                destination
+            } catch (error: Throwable) {
+                part.delete()
+                throw error
+            } finally {
+                if (part.exists()) part.delete()
+            }
+        } }
+
+    /**
      * Downloads the pinned local text model only after an explicit owner action.
      * A .part file is retained on network failure and resumed with HTTP Range.
      * The completed file is accepted only after its GGUF header and SHA-256 pass.
@@ -333,10 +399,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
      * in the APK and pass its GGUF and SHA-256 checks before automatic loading.
      */
     suspend fun prepareBundledMasterBrain(): File {
-        val asset = "models/$QWEN_FILE_NAME"
-        val present = runCatching { appContext.assets.open(asset).use { true } }.getOrDefault(false)
-        if (!present) throw IOException("Required offline APK asset is missing: $asset")
-        val model = downloadQwen35()
+        val model = installBundledQwen35()
         if (!isQwen35Loaded) loadSelectedModel()
         return model
     }
