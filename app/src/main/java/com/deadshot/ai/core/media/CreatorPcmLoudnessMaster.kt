@@ -78,7 +78,7 @@ class CreatorPcmLoudnessMaster {
             if (absoluteGate.isEmpty()) {
                 return CreatorLoudnessMeasurement(
                     Double.NEGATIVE_INFINITY,
-                    linearDb(measureTruePeak(reader, checkActive)),
+                    linearDb(measureTruePeak(reader, peak, checkActive)),
                     linearDb(peak),
                     format.frameCount * 1_000L / rate,
                     rate, channels, 0
@@ -88,7 +88,7 @@ class CreatorPcmLoudnessMaster {
             val relativeGate = maxOf(ABSOLUTE_GATE_LUFS, preliminary + RELATIVE_GATE_DB)
             val gated = absoluteGate.filter { loudness(it) >= relativeGate }
             val integrated = if (gated.isEmpty()) preliminary else loudness(gated.average())
-            val truePeak = measureTruePeak(reader, checkActive)
+            val truePeak = measureTruePeak(reader, peak, checkActive)
             return CreatorLoudnessMeasurement(
                 integrated,
                 linearDb(truePeak),
@@ -176,14 +176,22 @@ class CreatorPcmLoudnessMaster {
         }
     }
 
-    private fun measureTruePeak(reader: CreatorPcmWavReader, checkActive: () -> Unit): Double {
+    private fun measureTruePeak(reader: CreatorPcmWavReader, samplePeak: Double, checkActive: () -> Unit): Double {
+        if (samplePeak <= 0.0) return 0.0
         val channels = reader.format.channels
         val frames = reader.format.frameCount
-        var peak = 0.0
+        val candidateThreshold = samplePeak * TRUE_PEAK_CANDIDATE_THRESHOLD
+        var peak = samplePeak
         for (frame in 0 until frames) {
             if (frame % CHECK_INTERVAL_FRAMES == 0L) checkActive()
             for (channel in 0 until channels) {
-                for (phase in 0 until OVERSAMPLE_FACTOR) {
+                val current = reader.sampleAt(frame, channel).toDouble()
+                val magnitude = abs(current)
+                if (magnitude < candidateThreshold) continue
+                val previous = abs(reader.sampleAt(frame - 1L, channel).toDouble())
+                val next = abs(reader.sampleAt(frame + 1L, channel).toDouble())
+                if (magnitude < previous || magnitude < next) continue
+                for (phase in 1 until OVERSAMPLE_FACTOR) {
                     val fraction = phase.toDouble() / OVERSAMPLE_FACTOR
                     var value = 0.0
                     var normalization = 0.0
@@ -201,7 +209,6 @@ class CreatorPcmLoudnessMaster {
         }
         return peak
     }
-
     private fun loudness(meanSquare: Double): Double =
         if (meanSquare <= 0.0) Double.NEGATIVE_INFINITY else -0.691 + 10.0 * kotlin.math.log10(meanSquare)
 
@@ -273,7 +280,8 @@ class CreatorPcmLoudnessMaster {
         const val ABSOLUTE_GATE_LUFS = -70.0
         const val RELATIVE_GATE_DB = -10.0
         const val OVERSAMPLE_FACTOR = 4
-        const val SINC_RADIUS = 6
+        const val SINC_RADIUS = 3
+        const val TRUE_PEAK_CANDIDATE_THRESHOLD = 0.80
         const val BLOCK_BYTES = 32 * 1024
         const val CHECK_INTERVAL_FRAMES = 16_384L
         const val TRUE_PEAK_SAFETY_DB = 0.05
