@@ -23,7 +23,11 @@ data class CreatorYouTubePublishJob(
     val youtubeVideoId: String? = null,
     val attempts: Int = 0,
     val lastError: String? = null,
-    val updatedAtEpochMillis: Long = System.currentTimeMillis()
+    val updatedAtEpochMillis: Long = System.currentTimeMillis(),
+    /** Encrypted server-issued resumable session capability; never log or expose in UI. */
+    val uploadSessionUrl: String? = null,
+    val uploadedBytes: Long = 0L,
+    val uploadTotalBytes: Long = 0L
 )
 
 /** Encrypted local journal for approval-bound YouTube upload jobs; OAuth tokens are never stored. */
@@ -49,7 +53,8 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             )
         }
         val saved = job.copy(approval = null, state = CreatorYouTubeJobState.DRAFT,
-            youtubeVideoId = null, attempts = 0, lastError = null, updatedAtEpochMillis = System.currentTimeMillis())
+            youtubeVideoId = null, attempts = 0, lastError = null, uploadSessionUrl = null,
+            uploadedBytes = 0L, uploadTotalBytes = 0L, updatedAtEpochMillis = System.currentTimeMillis())
         write(saved); return saved
     }
 
@@ -79,11 +84,62 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             lastError = null, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
+    /**
+     * Continue an already-approved PRIVATE upload after process death. Expiry is not re-applied
+     * to the in-flight private transfer: the exact content/metadata/visibility binding is still
+     * checked, while any public/unlisted transition always needs a fresh expiring approval.
+     */
+    @Synchronized fun resumeUpload(id: String): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "Only an in-progress private upload can be resumed."
+        }
+        require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }
+        val receipt = job.approval ?: throw IllegalStateException("Original owner upload approval is missing.")
+        require(receipt.ownerConfirmed && receipt.videoSha256.equals(job.videoSha256, true) &&
+            receipt.metadataSha256.equals(job.metadataSha256, true) && receipt.visibility == CreatorYouTubeVisibility.PRIVATE) {
+            "The saved upload approval does not match this exact private upload."
+        }
+        return job.copy(lastError = null, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** Persist the Google-issued resumable URL only inside the encrypted job journal. */
+    @Synchronized fun saveUploadSession(id: String, sessionUrl: String, totalBytes: Long): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        validateYouTubeUploadSessionUrl(sessionUrl)
+        require(totalBytes > 0L) { "Upload size must be positive." }
+        if (job.uploadSessionUrl == sessionUrl) {
+            require(job.uploadTotalBytes == totalBytes) { "The resumed file size changed." }
+            return job
+        }
+        return job.copy(uploadSessionUrl = sessionUrl, uploadedBytes = 0L, uploadTotalBytes = totalBytes,
+            lastError = null, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** The server's Range response is authoritative and may correct a stale local checkpoint. */
+    @Synchronized fun recordUploadOffset(id: String, acknowledgedBytes: Long): CreatorYouTubePublishJob {
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && job.uploadSessionUrl != null)
+        require(acknowledgedBytes in 0L..job.uploadTotalBytes) { "YouTube acknowledged an invalid upload offset." }
+        return job.copy(uploadedBytes = acknowledgedBytes, lastError = null,
+            updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
+    /** Keep the pending session intact on network interruption so the next run can query and resume it. */
+    @Synchronized fun recordUploadInterruption(id: String, reason: String): CreatorYouTubePublishJob {
+        require(reason.isNotBlank())
+        val job = get(id) ?: throw IOException("Publish job not found.")
+        require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING)
+        return job.copy(lastError = reason.take(1_000), updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+    }
+
     @Synchronized fun markUploadedPrivate(id: String, videoId: String): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
         require(job.state == CreatorYouTubeJobState.UPLOAD_PENDING && videoId.isNotBlank())
         return job.copy(state = CreatorYouTubeJobState.UPLOADED_PRIVATE, youtubeVideoId = videoId,
-            visibility = CreatorYouTubeVisibility.PRIVATE, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
+            visibility = CreatorYouTubeVisibility.PRIVATE, uploadSessionUrl = null, uploadedBytes = 0L,
+            uploadTotalBytes = 0L, lastError = null, updatedAtEpochMillis = System.currentTimeMillis()).also(::write)
     }
 
     /** Public/unlisted transition requires a fresh approval bound to the exact uploaded media and metadata. */
@@ -130,7 +186,10 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             state = CreatorYouTubeJobState.valueOf(json.getString("state")),
             youtubeVideoId = if (json.isNull("youtube_id")) null else json.getString("youtube_id"),
             attempts = json.optInt("attempts"), lastError = if (json.isNull("error")) null else json.getString("error"),
-            updatedAtEpochMillis = json.getLong("updated")
+            updatedAtEpochMillis = json.getLong("updated"),
+            uploadSessionUrl = if (json.isNull("upload_session")) null else json.getString("upload_session"),
+            uploadedBytes = json.optLong("uploaded_bytes", 0L),
+            uploadTotalBytes = json.optLong("upload_total_bytes", 0L)
         )
     }.getOrNull()
 
@@ -157,6 +216,8 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
             .put("expires", a.expiresAtEpochMillis).put("confirmed", a.ownerConfirmed) } ?: JSONObject.NULL)
         .put("youtube_id", j.youtubeVideoId ?: JSONObject.NULL).put("attempts", j.attempts)
         .put("error", j.lastError ?: JSONObject.NULL).put("updated", j.updatedAtEpochMillis)
+        .put("upload_session", j.uploadSessionUrl ?: JSONObject.NULL)
+        .put("uploaded_bytes", j.uploadedBytes).put("upload_total_bytes", j.uploadTotalBytes)
 
     private fun metadataJson(m: CreatorYouTubeMetadata) = JSONObject()
         .put("title", m.title).put("description", m.description).put("hashtags", JSONArray(m.hashtags))
