@@ -327,10 +327,32 @@ fun AssistantChatScreen(
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engine.setLanguage(Locale.getDefault())
+                val requestedLocale = Locale.getDefault()
+                val offlineVoice = engine.voices.orEmpty()
+                    .filter { voice ->
+                        !voice.isNetworkConnectionRequired &&
+                            voice.locale.language.equals(requestedLocale.language, ignoreCase = true)
+                    }
+                    .sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.latency })
+                    .firstOrNull()
+                val voiceResult = if (offlineVoice != null) engine.setVoice(offlineVoice) else TextToSpeech.ERROR
+                val languageResult = if (voiceResult == TextToSpeech.SUCCESS) {
+                    engine.setLanguage(offlineVoice!!.locale)
+                } else TextToSpeech.ERROR
                 mainHandler.post {
-                    ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    ttsReady = voiceResult == TextToSpeech.SUCCESS &&
+                        languageResult != TextToSpeech.LANG_MISSING_DATA &&
                         languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (!ttsReady) {
+                        voiceStatus = "No installed offline Android voice matches ${requestedLocale.language}. Online voices are deliberately not used."
+                    } else {
+                        voiceStatus = "Offline Android TTS ready · ${offlineVoice!!.name}"
+                    }
+                }
+            } else {
+                mainHandler.post {
+                    ttsReady = false
+                    voiceStatus = "Android Text-to-Speech engine initialization failed."
                 }
             }
         }
