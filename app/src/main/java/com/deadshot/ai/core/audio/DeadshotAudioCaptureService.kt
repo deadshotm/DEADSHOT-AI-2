@@ -61,7 +61,9 @@ class DeadshotAudioCaptureService : Service() {
         } catch (error: Exception) {
             failService("Android could not start the microphone foreground service: ${error.message ?: error.javaClass.simpleName}")
         }
-        return START_STICKY
+        // Never let Android silently restart a microphone session after process death.
+        // Wake listening must be explicitly started by the owner again.
+        return START_NOT_STICKY
     }
 
     private fun failService(message: String) {
