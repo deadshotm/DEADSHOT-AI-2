@@ -519,7 +519,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
     } }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
+        generateStreaming(prompt, maxTokens) { }
+
+    /** Collects native llama.cpp token chunks and forwards each chunk without waiting for completion. */
+    suspend fun generateStreaming(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS,
+        onToken: suspend (String) -> Unit
+    ): String = engineMutex.withLock { withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
@@ -528,7 +535,10 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val output = StringBuilder()
         withTimeout(GENERATION_TIMEOUT_MS) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
-                .collect { token -> output.append(token) }
+                .collect { token ->
+                    output.append(token)
+                    onToken(token)
+                }
         }
         output.toString().trim()
     } }
