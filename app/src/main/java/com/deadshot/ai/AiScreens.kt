@@ -162,6 +162,7 @@ fun AssistantChatScreen(
     var nextId by remember { mutableStateOf(0) }
     var activeConversationId by remember(initialConversationId) { mutableStateOf(initialConversationId ?: UUID.randomUUID().toString()) }
     var conversationLoaded by remember(initialConversationId) { mutableStateOf(initialConversationId == null) }
+    var historySaveStatus by remember(initialConversationId) { mutableStateOf("") }
     val scope = workflowScope
     val conversationSaveMutex = remember { Mutex() }
     val listState = rememberLazyListState()
