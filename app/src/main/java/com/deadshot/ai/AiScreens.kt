@@ -1027,9 +1027,9 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN LOCAL READY · GEMINI KEY SAVED (NOT LIVE-TESTED)"
+            "QWEN LOCAL READY · GEMINI KEY SAVED (TEST REQUIRED)"
         brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "GEMINI KEY SAVED · LOCAL QWEN NOT LOADED"
+        brainHealth.optionalOnlineModelReady -> "GEMINI KEY SAVED · TEST REQUIRED · QWEN NOT LOADED"
         else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
     }
 
@@ -1143,7 +1143,7 @@ fun AssistantChatScreen(
                 Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                 Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
             }
-            Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            Text(providerStatus, color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
                 Text(
                     "Qwen engine: $qwenEngineStateName",
