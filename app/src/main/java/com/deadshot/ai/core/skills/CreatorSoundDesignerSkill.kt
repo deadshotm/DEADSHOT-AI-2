@@ -95,7 +95,9 @@ class CreatorSoundDesignerSkill(
                 appendLine("Duration: ${result.durationMillis} ms")
                 appendLine("Frames: ${result.frameCount}")
                 appendLine("Bytes: ${masteredOutput.length()}")
-                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
+                appendLine("Integrated loudness: ${mastering.before.integratedLufs} → ${mastering.after.integratedLufs} LUFS")
+                appendLine("True peak: ${mastering.before.truePeakDbtp} → ${mastering.after.truePeakDbtp} dBTP; ceiling ${mastering.truePeakCeilingDbtp} dBTP")
+                appendLine("Static gain: ${mastering.appliedGainDb} dB; LUFS target peak-limited: ${mastering.loudnessTargetLimitedByPeak}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
@@ -114,7 +116,7 @@ class CreatorSoundDesignerSkill(
                     appendLine("Role defaults: music 0.22, ambience 0.30, SFX 0.40 × owner audioGain; music is ducked while narration is active.")
                     appendLine("Rights status: every attached external WAV passed the trusted asset registry's SHA-256 and commercial-licence evidence checks.")
                 }
-                append("This is a peak-mastered PCM mix, not LUFS/true-peak mastering; audition and final listening QC are still required.")
+                append("Integrated loudness and 4x true-peak checks are applied; this static-gain master is not a look-ahead limiter or compressor. Audition and final listening QC are still required.")
             }
         )
     } catch (cancelled: CancellationException) {
