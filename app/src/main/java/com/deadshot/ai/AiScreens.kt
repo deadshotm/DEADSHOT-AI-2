@@ -77,6 +77,9 @@ import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
 import com.deadshot.ai.core.workflow.CreatorProjectHistoryStore
+import com.deadshot.ai.core.workflow.EncryptedChatHistoryStore
+import com.deadshot.ai.core.workflow.ChatConversation
+import com.deadshot.ai.core.workflow.ChatHistoryMessage
 import com.deadshot.ai.core.workflow.CreatorProjectLifecycleManager
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
 import com.deadshot.ai.core.media.CreatorPreviewArtifactStore
@@ -131,11 +134,13 @@ fun AssistantChatScreen(
     initialPrompt: String? = null,
     onInitialPromptConsumed: () -> Unit = {},
     autoStartVoice: Boolean = false,
-    onAutoStartVoiceConsumed: () -> Unit = {}
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    initialConversationId: String? = null
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val projectHistory = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
+    val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(File(context.filesDir, "chat-history"), AndroidKeystoreCreatorProjectDataProtector("deadshot.chat.history.aes.v1")) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val qwenEngineState by qwenRuntime.state.collectAsState()
@@ -153,8 +158,59 @@ fun AssistantChatScreen(
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
+    var activeConversationId by remember(initialConversationId) { mutableStateOf(initialConversationId ?: UUID.randomUUID().toString()) }
+    var conversationLoaded by remember(initialConversationId) { mutableStateOf(initialConversationId == null) }
     val scope = workflowScope
     val listState = rememberLazyListState()
+
+    fun persistConversationSnapshot() {
+        val snapshotLines = lines.toList()
+        val conversationId = activeConversationId
+        if (snapshotLines.none { it.isUser }) return
+        scope.launch {
+            runCatchingCancellable {
+                withContext(Dispatchers.IO) {
+                    val messages = snapshotLines.map { line ->
+                        ChatHistoryMessage(
+                            id = "m-${line.id}",
+                            role = if (line.isUser) "user" else "assistant",
+                            content = line.text,
+                            includeInModelContext = line.includeInModelContext
+                        )
+                    }
+                    val title = snapshotLines.firstOrNull { it.isUser }?.text
+                        ?.replace(Regex("\\s+"), " ")?.take(72).orEmpty().ifBlank { "New conversation" }
+                    chatHistoryStore.upsert(
+                        ChatConversation(
+                            id = conversationId,
+                            title = title,
+                            messages = messages,
+                            createdAtEpochMs = System.currentTimeMillis(),
+                            updatedAtEpochMs = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(initialConversationId) {
+        val id = initialConversationId ?: return@LaunchedEffect
+        val saved = withContext(Dispatchers.IO) { chatHistoryStore.get(id) }
+        if (saved != null) {
+            lines.clear()
+            saved.messages.forEach { message ->
+                lines += ChatLine(
+                    id = nextId++,
+                    isUser = message.role == "user",
+                    text = message.content,
+                    includeInModelContext = message.includeInModelContext
+                )
+            }
+            activeConversationId = saved.id
+        }
+        conversationLoaded = true
+    }
     var isListening by remember { mutableStateOf(false) }
     var isSpeaking by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
@@ -383,7 +439,7 @@ fun AssistantChatScreen(
     fun submitPrompt(promptOverride: String? = null) {
 
                     val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank() || busy) return
+                    if (prompt.isBlank() || busy || !conversationLoaded) return
                     draft = prompt
                     val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
@@ -409,6 +465,7 @@ fun AssistantChatScreen(
                     } else ""
                     draft = ""
                     lines += ChatLine(nextId++, true, prompt)
+                    persistConversationSnapshot()
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
                         val connected = DeadshotAccessibilityService.isConnected(context)
@@ -442,6 +499,7 @@ fun AssistantChatScreen(
                             text = deviceMessage,
                             includeInModelContext = false
                         )
+                        persistConversationSnapshot()
                         return
                     }
                     busy = true
@@ -802,9 +860,11 @@ fun AssistantChatScreen(
                                         lines += ChatLine(nextId++, false, "The reply succeeded, but local memory could not be saved: ${it.message ?: "storage error"}")
                                     }
                                 }
+                                persistConversationSnapshot()
                             },
                             onFailure = { error ->
                                 lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                persistConversationSnapshot()
                                 AudioUiStateStore.error("The Master Brain could not complete the request.")
                             }
                         )
