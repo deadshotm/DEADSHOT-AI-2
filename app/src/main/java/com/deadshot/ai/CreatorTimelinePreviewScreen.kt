@@ -61,8 +61,6 @@ import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineDataVisual
 import com.deadshot.ai.core.media.CreatorChartType
-import com.deadshot.ai.core.media.CreatorMapPoint
-import com.deadshot.ai.core.media.CreatorChartPoint
 import com.deadshot.ai.core.media.CreatorVisualTreatment
 import com.deadshot.ai.core.media.CreatorTimelineDataVisualDraftParser
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
@@ -461,10 +459,22 @@ fun CreatorTimelinePreviewScreen(
             headlineText = title,
             supportingText = subtitle.takeIf { it.isNotBlank() }
         )
-        val updated = selectedProject.copy(
+        var updated = selectedProject.copy(
             clips = selectedProject.clips.map { if (it.id == clipId) updatedClip else it },
             dataVisuals = selectedProject.dataVisuals.filterNot { it.clipId == clipId } + data
         )
+        // Keep the narration-beat evidence graph consistent with the source claim attached
+        // to this visual. The mapper also synchronizes all visual clips representing each beat.
+        clip.beatIds.forEach { beatId ->
+            val beat = updated.narrationBeats.singleOrNull { it.id == beatId }
+                ?: throw IllegalArgumentException("The selected visual refers to a missing narration beat.")
+            updated = CreatorTimelineClaimMapper.mapVerifiedClaims(
+                project = updated,
+                beatId = beatId,
+                claimIds = (beat.claimIds + sourceClaimId).distinct(),
+                verifiedClaimIds = trust.verifiedClaimIds
+            )
+        }
         val report = CreatorTimelineValidator.validate(updated, trust)
         val visualBlockers = report.blockers.filter {
             it.subjectId == clipId && (
@@ -721,6 +731,13 @@ fun CreatorTimelinePreviewScreen(
             )
             Text(
                 "AVAILABLE VERIFIED CLAIMS: " + evidenceRecords.filter { it.status == CreatorClaimReviewStatus.VERIFIED }.joinToString { it.claimId }.ifBlank { "none yet" },
+                color = PreviewMuted,
+                fontSize = 9.sp
+            )
+            Text(
+                "VISUAL CLIPS: " + projectValue.clips.filter { it.track.isVisual }
+                    .joinToString(" · ") { "${it.id} [${it.visualTreatment ?: "unset"}]" }
+                    .ifBlank { "No visual clips exist in this timeline." },
                 color = PreviewMuted,
                 fontSize = 9.sp
             )
