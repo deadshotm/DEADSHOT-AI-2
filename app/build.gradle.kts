@@ -20,7 +20,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_PLATFORM=android-30", "-DGGML_NATIVE=OFF",
-                    "-DGGML_OPENMP=OFF", "-DGGML_LLAMAFILE=OFF", "-DLLAMA_OPENSSL=OFF",
+                    "-DGGML_OPENMP=OFF", "-DGGML_LLAMAFILE=OFF", "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_CPU_ALL_VARIANTS=OFF", "-DLLAMA_OPENSSL=OFF",
                     "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF",
                     "-DLLAMA_BUILD_SERVER=OFF", "-DLLAMA_BUILD_COMMON=ON")
             }
