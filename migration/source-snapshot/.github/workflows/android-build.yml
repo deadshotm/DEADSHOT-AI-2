@@ -71,11 +71,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/bundle_qwen_vision_projector.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
       - name: Bundle tiny-swara Bengali and Mithi Tiny multilingual TTS assets into the APK
         shell: bash

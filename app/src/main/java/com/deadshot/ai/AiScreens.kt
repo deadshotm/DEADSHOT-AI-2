@@ -1722,7 +1722,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val selectedFile = remember(refresh) { runtime.selectedModel }
     val selectedId = remember(refresh) { runtime.selectedModelId }
     val qwenInstalled = remember(refresh) { runtime.isQwen35Installed }
-    val qwenVisionInstalled = remember(refresh) { runtime.isQwen35VisionInstalled }
     val asrInstalled = remember(refresh) { offlineAsr.isInstalled }
     val loaded = runtime.isModelLoaded
     val qwenLoaded = runtime.isQwen35Loaded
@@ -1739,7 +1738,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
             operationMessage = result.fold(
                 onSuccess = {
                     refresh++
-                    "Qwen Master Brain installed. The text GGUF download and bundled local vision projector both passed integrity checks."
+                    "Qwen text Master Brain downloaded and passed GGUF and SHA-256 integrity checks."
                 },
                 onFailure = { it.message ?: "Qwen3.5 download failed. Any verified partial data is retained for resume." }
             )
@@ -1781,8 +1780,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text(
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled && qwenVisionInstalled -> "MASTER BRAIN + VISION VERIFIED"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · VISION COMPONENT MISSING"
+                        qwenInstalled -> "TEXT MODEL VERIFIED · READY TO LOAD"
                         else -> "NOT INSTALLED · OWNER DOWNLOAD REQUIRED"
                     },
                     color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
@@ -1790,12 +1788,12 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Only the Qwen3.5-2B Q4_K_M text Master Brain is downloaded. Its local vision projector is bundled in the APK and copied to private storage with SHA-256 verification.",
+                    "The local text Master Brain is downloaded on owner request and stored privately after SHA-256 verification. Screen reading uses Android MediaProjection, Accessibility and on-device OCR; no Vision LLM is installed.",
                     color = AiMuted,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
-                if (!qwenInstalled || !qwenVisionInstalled) {
+                if (!qwenInstalled) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
@@ -1803,7 +1801,6 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             if (busy) "PLEASE WAIT…"
-                            else if (qwenInstalled) "INSTALL BUNDLED VISION COMPONENT"
                             else "DOWNLOAD QWEN MASTER BRAIN"
                         )
                     }
@@ -1830,8 +1827,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 }
                 if (qwenLoaded) {
                     Text(
-                        if (qwenVisionInstalled) "Qwen is active as the Master Brain with local vision installed."
-                        else "Qwen text Master Brain is active; local vision component is not installed.",
+                        "Qwen text Master Brain is active. Android Native Screen Reader uses OCR + Accessibility separately.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
                 }
@@ -1906,7 +1902,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         }
 
         Text("Device RAM: %.2f GB".format(totalRamGb) + " · currently available: " + (availableRamBytes / (1024L * 1024L)) + " MB", color = AiMuted, fontSize = 10.sp)
-        Text("Text chat does not load the optional vision projector into RAM. Local image analysis checks and allocates extra vision memory only when requested.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
+        Text("Screen reading uses Android OCR + Accessibility and does not load image-vision weights into RAM.", color = AiMuted, fontSize = 10.sp, lineHeight = 14.sp)
         Text("The APK keeps large GGUF weights out of the installer. Qwen is downloaded once on owner request, verified, and stored privately. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)

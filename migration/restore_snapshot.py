@@ -34,8 +34,8 @@ def main() -> None:
         fail("The complete source snapshot or its manifest is missing.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     files = manifest.get("files", [])
-    if len(files) != manifest.get("sourceBlobCount") or len(files) != 175:
-        fail("Source snapshot manifest count mismatch; expected exactly 175 original blobs.")
+    if not isinstance(manifest.get("sourceBlobCount"), int) or len(files) != manifest.get("sourceBlobCount"):
+        fail("Source snapshot manifest count does not match its preserved source entries.")
     for item in files:
         relative = item["path"]
         direct = safe_target(snapshot, relative)

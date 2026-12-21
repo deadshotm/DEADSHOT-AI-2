@@ -30,18 +30,24 @@ import kotlin.math.min
  * Captures exactly one owner-approved screen frame. The MediaProjection token
  * is consumed once, the JPEG stays in memory, and no capture is persisted.
  */
+data class OneShotScreenCaptureResult(
+    val jpegBytes: ByteArray,
+    val accessibilityText: String?
+)
+
+/** In-memory callback for one owner-consented screen frame and matching text snapshot. */
 object OneShotScreenCaptureSession {
     @Volatile
-    var onResult: ((Result<ByteArray>) -> Unit)? = null
+    var onResult: ((Result<OneShotScreenCaptureResult>) -> Unit)? = null
 
-    internal fun publish(result: Result<ByteArray>) {
+    internal fun publish(result: Result<OneShotScreenCaptureResult>) {
         val listener = onResult
         if (listener == null) {
-            result.getOrNull()?.fill(0)
+            result.getOrNull()?.jpegBytes?.fill(0)
             return
         }
         runCatching { listener(result) }.onFailure {
-            result.getOrNull()?.fill(0)
+            result.getOrNull()?.jpegBytes?.fill(0)
         }
     }
 }
@@ -220,7 +226,13 @@ class OneShotScreenCaptureService : Service() {
             return
         }
         Handler(mainLooper).post {
-            OneShotScreenCaptureSession.publish(result)
+            val captured = result.map { bytes ->
+                val accessibleText = runCatching {
+                    DeadshotAccessibilityService.inspectVisibleScreenText(applicationContext)
+                }.getOrNull()
+                OneShotScreenCaptureResult(bytes, accessibleText)
+            }
+            OneShotScreenCaptureSession.publish(captured)
             releaseCaptureResources()
             if (foregroundStarted) {
                 stopForeground(STOP_FOREGROUND_REMOVE)

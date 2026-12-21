@@ -122,17 +122,7 @@ def main() -> None:
             "language_note": "Qwen3.5 is the bundled multilingual text Master Brain. The app keeps a conservative mobile context profile."
         }],
         "files": [model],
-        "vision_projector": {
-            "id": "qwen35_vision_projector",
-            "file": "mmproj-Qwen3.5-2B-Q8_0.gguf",
-            "asset_path": "models/mmproj-Qwen3.5-2B-Q8_0.gguf",
-            "bundled_in_apk": True,
-            "sha256": "3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24",
-            "minimum_size_bytes": 300 * 1024 * 1024,
-            "maximum_size_bytes": 400 * 1024 * 1024,
-            "role": "local_qwen_master_brain_vision_component"
-        },
-        "notice": "The pinned Qwen3.5-2B Q4_K_M text Master Brain and its pinned Q8_0 vision projector are bundled in this APK. Runtime still verifies both assets before installation."
+        "notice": "Only the pinned Qwen3.5-2B Q4_K_M text Master Brain is bundled. Screen understanding uses Android MediaProjection, Accessibility and on-device OCR; no vision weights are included."
     }
     (asset_root / "asset-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
