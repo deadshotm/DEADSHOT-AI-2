@@ -46,8 +46,11 @@ set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
-set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
-set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+# Android ships one statically linked CPU backend inside libai-chat.so.
+# Dynamic backend plugins were not reliably packaged in the APK nativeLibraryDir,
+# leaving llama.cpp with zero registered backends at runtime.
+set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 set(GGML_SYSTEM_ARCH "ARM")
 set(GGML_OPENMP OFF)
 
