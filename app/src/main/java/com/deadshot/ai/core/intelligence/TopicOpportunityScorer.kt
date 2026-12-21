@@ -18,6 +18,11 @@ data class TopicSignal(
 
 data class TopicCandidate(val id: String, val title: String, val signals: List<TopicSignal>)
 
+fun interface TopicSignalEvidenceVerifier {
+    /** Resolves the reference against a trusted source/evidence store. */
+    fun verifies(sourceReference: String, dimension: TopicSignalDimension): Boolean
+}
+
 enum class TopicOpportunityBand { HIGH, PROMISING, WATCH, INSUFFICIENT_EVIDENCE }
 
 data class TopicOpportunityScore(
@@ -43,7 +48,11 @@ object TopicOpportunityScorer {
     private const val WATCH_SCORE = 45.0
     private const val MILLIS_PER_DAY = 86_400_000.0
 
-    fun score(candidate: TopicCandidate, nowEpochMillis: Long): TopicOpportunityScore {
+    fun score(
+        candidate: TopicCandidate,
+        nowEpochMillis: Long,
+        evidenceVerifier: TopicSignalEvidenceVerifier
+    ): TopicOpportunityScore {
         require(candidate.id.matches(Regex("[A-Za-z0-9._-]{3,80}"))) { "Invalid topic candidate ID." }
         require(candidate.title.isNotBlank() && candidate.title.length <= 240) {
             "Topic title must contain 1–240 characters."
@@ -68,6 +77,11 @@ object TopicOpportunityScorer {
             require(signal.sourceReference.isNotBlank() && signal.sourceReference.length <= 512 &&
                 signal.sourceReference.none { it.isISOControl() }) {
                 "Every topic signal requires a bounded, non-empty source reference."
+            }
+            require(runCatching {
+                evidenceVerifier.verifies(signal.sourceReference, signal.dimension)
+            }.getOrDefault(false)) {
+                "Topic signal provenance could not be resolved: ${signal.dimension}"
             }
         }
 
@@ -105,8 +119,12 @@ object TopicOpportunityScorer {
             confidence.coerceIn(0.0, 1.0), band, emptyList(), candidate.signals.size)
     }
 
-    fun rank(candidates: List<TopicCandidate>, nowEpochMillis: Long): List<TopicOpportunityScore> =
-        candidates.map { score(it, nowEpochMillis) }
+    fun rank(
+        candidates: List<TopicCandidate>,
+        nowEpochMillis: Long,
+        evidenceVerifier: TopicSignalEvidenceVerifier
+    ): List<TopicOpportunityScore> =
+        candidates.map { score(it, nowEpochMillis, evidenceVerifier) }
             .sortedWith(compareByDescending<TopicOpportunityScore> {
                 it.band != TopicOpportunityBand.INSUFFICIENT_EVIDENCE
             }.thenByDescending { it.score }.thenByDescending { it.confidence }.thenBy { it.candidateId })
