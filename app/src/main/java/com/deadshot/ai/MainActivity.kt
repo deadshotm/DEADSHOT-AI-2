@@ -298,6 +298,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                 ConversationHistoryScreen(
                     onResumeProject = { projectId ->
                         studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        selectedConversationId = java.util.UUID.randomUUID().toString()
                         nav.navigate("chat") { launchSingleTop = true }
                     },
                     onPreviewProject = { projectId ->
@@ -353,6 +354,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
                         appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
                     }
+                    selectedConversationId = java.util.UUID.randomUUID().toString()
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }
