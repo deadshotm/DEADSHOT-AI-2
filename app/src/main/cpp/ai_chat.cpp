@@ -49,7 +49,13 @@ static constexpr size_t MAX_NATIVE_DIAGNOSTIC_CHARS = 8192;
 
 static void deadshot_native_log_callback(enum ggml_log_level level, const char * text, void * user_data) {
     aichat_android_log_callback(level, text, user_data);
-    if (level > GGML_LOG_LEVEL_WARN || text == nullptr) return;
+    // ggml_log_level is ordered NONE, DEBUG, INFO, WARN, ERROR, CONT.
+    // ERROR is numerically greater than WARN, so a simple greater-than-WARN
+    // filter accidentally discarded the loader failures we need.
+    if (text == nullptr ||
+        (level != GGML_LOG_LEVEL_WARN &&
+         level != GGML_LOG_LEVEL_ERROR &&
+         level != GGML_LOG_LEVEL_CONT)) return;
     std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
     g_last_native_diagnostic.append(text);
     if (g_last_native_diagnostic.size() > MAX_NATIVE_DIAGNOSTIC_CHARS) {
