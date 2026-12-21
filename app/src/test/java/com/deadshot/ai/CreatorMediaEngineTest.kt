@@ -25,6 +25,7 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishRequest
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishGate
+import com.deadshot.ai.core.workflow.sha256
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -661,16 +662,16 @@ class CreatorMediaEngineTest {
         )
         val approval = CreatorYouTubePublishApproval(
             videoSha256 = "a".repeat(64),
-            metadataSha256 = "b".repeat(64),
+            metadataSha256 = metadata.sha256(),
             visibility = CreatorYouTubeVisibility.PRIVATE,
-            approvedAtEpochMillis = 1234L,
+            approvedAtEpochMillis = System.currentTimeMillis() - 1_000L,
             ownerConfirmed = true
         )
         val request = CreatorYouTubePublishRequest(
             videoPath = "/private/final.mp4",
             videoSha256 = "a".repeat(64),
             metadata = metadata,
-            metadataSha256 = "b".repeat(64),
+            metadataSha256 = metadata.sha256(),
             visibility = CreatorYouTubeVisibility.PRIVATE,
             approval = approval
         )

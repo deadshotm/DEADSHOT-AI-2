@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, architecture/unified-master-brain]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -134,12 +134,12 @@ jobs:
           set -euo pipefail
           python3 tools/ci/bundle_offline_voice_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
 
-      - name: Create lean Qwen on-demand model manifest (no GGUF weights in APK)
+      - name: Bundle pinned Qwen3.5 text Master Brain in the offline APK
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/ci/bundle_model_assets.py --app-module "${{ steps.prepare.outputs.project_root }}/app"
-      - name: Bundle pinned Qwen vision projector (text Master Brain remains on-demand)
+      - name: Bundle pinned Qwen vision projector for the offline Master Brain
         shell: bash
         run: |
           set -euo pipefail
@@ -318,7 +318,7 @@ jobs:
             gradle wrapper --gradle-version "$WRAPPER_VERSION" --distribution-type bin --no-validate-url
           fi
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug
 
       - name: Locate generated debug APK
         id: apk

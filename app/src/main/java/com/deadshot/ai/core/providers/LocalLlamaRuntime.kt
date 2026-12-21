@@ -176,6 +176,52 @@ class LocalLlamaRuntime private constructor(context: Context) {
             return@withContext destination
         }
 
+        // Prefer the verified Qwen text weights embedded in the Full Offline APK.
+        // The network downloader below remains a recovery path for older builds only.
+        val bundledAsset = "models/$QWEN_FILE_NAME"
+        val bundledExists = runCatching {
+            appContext.assets.open(bundledAsset).use { true }
+        }.getOrDefault(false)
+        if (bundledExists) {
+            val available = StatFs(modelDirectory.absolutePath).availableBytes
+            require(available >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
+                "Not enough free storage to install the bundled Qwen Master Brain. Keep at least 1 GiB free."
+            }
+            val bundledPart = File(modelDirectory, "$QWEN_FILE_NAME.bundle.part")
+            bundledPart.delete()
+            try {
+                appContext.assets.open(bundledAsset).buffered().use { input ->
+                    FileOutputStream(bundledPart, false).buffered(COPY_BUFFER_BYTES).use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_MODEL_BYTES) {
+                                "Bundled Qwen Master Brain exceeds the 1.5 GiB safety limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                }
+                require(bundledPart.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                    "Bundled Qwen Master Brain has an unexpected file size."
+                }
+                validateGgufHeader(bundledPart)
+                if (!CancellableFileDigest.sha256(bundledPart).equals(QWEN_SHA256, ignoreCase = true)) {
+                    throw IOException("Bundled Qwen Master Brain failed SHA-256 verification.")
+                }
+                replaceQwenFile(bundledPart, destination)
+                return@withContext destination
+            } catch (error: Throwable) {
+                bundledPart.delete()
+                throw error
+            }
+        }
+
         val partial = File(modelDirectory, "$QWEN_FILE_NAME.part")
         if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
             val partialIsComplete = runCatchingCancellable {
@@ -302,14 +348,33 @@ class LocalLlamaRuntime private constructor(context: Context) {
      * No second model/provider setup or separate vision-download button is needed.
      */
     suspend fun downloadQwen35MasterBrainBundle(): File {
-        val masterBrain = if (isQwen35Installed) {
-            selectedModel ?: throw IOException("The verified Qwen Master Brain file is missing.")
-        } else {
-            downloadQwen35()
-        }
-        // Only the text Master Brain is downloaded; the vision component ships in the APK.
+        // Always re-enter the verifier: a previously selected file may have been
+        // truncated or modified after installation. A valid file is reused; an
+        // invalid one is replaced from the pinned APK asset or legacy recovery.
+        val masterBrain = downloadQwen35()
+        // Only the text Master Brain is materialized to private storage; the
+        // matching vision component must already be embedded in the release APK.
         if (!isQwen35VisionInstalled) installBundledQwen35VisionProjector()
         return masterBrain
+    }
+
+    /**
+     * First-run release bootstrap. It refuses to fall back to a network download:
+     * both mandatory Qwen payloads must be present in the installed APK.
+     * Assets are checksum-verified by the existing installers before use.
+     */
+    suspend fun prepareBundledMasterBrain(): File {
+        fun requireAsset(path: String) {
+            val present = runCatching { appContext.assets.open(path).use { true } }.getOrDefault(false)
+            if (!present) throw IOException("Required offline APK asset is missing: $path")
+        }
+        requireAsset("models/$QWEN_FILE_NAME")
+        requireAsset(QWEN_VISION_PROJECTOR_ASSET)
+        // Keep the projector inside the APK until the first explicit vision request.
+        // Startup materializes and loads only the text Master Brain.
+        val model = downloadQwen35()
+        if (!isQwen35Loaded) loadSelectedModel()
+        return model
     }
     /**
      * Copies the pinned Qwen vision projector bundled in the APK to app-private storage.
@@ -538,21 +603,26 @@ class LocalLlamaRuntime private constructor(context: Context) {
 
     /** Copies one bounded JPEG to cache for libmtmd and always removes it afterwards. */
     suspend fun analyzeImageBytes(bytes: ByteArray, prompt: String, maxTokens: Int = 256): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
-            ensureVisionProjectorLoadedLocked()
+        withContext(Dispatchers.IO) {
             require(bytes.isNotEmpty() && bytes.size <= MAX_SCREEN_IMAGE_BYTES) {
                 "Screen image is empty or exceeds the 2 MiB local-vision limit."
             }
             require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARACTERS) {
                 "Image prompt must contain 1 to 6,000 characters."
             }
+            // Extract the APK-bundled projector only on the first explicit vision request.
+            if (!isQwen35VisionInstalled) installBundledQwen35VisionProjector()
+            engineMutex.withLock {
             val temporary = File.createTempFile("deadshot-qwen-vision-", ".jpg", appContext.cacheDir)
+            var projectorLoaded = false
             try {
                 FileOutputStream(temporary).use { output ->
                     output.write(bytes)
                     output.flush()
                     output.fd.sync()
                 }
+                ensureVisionProjectorLoadedLocked()
+                projectorLoaded = true
                 val result = QwenVisionNative.instance.processImagePrompt(
                     temporary.absolutePath, prompt, maxTokens.coerceIn(32, 256)
                 )
@@ -562,8 +632,13 @@ class LocalLlamaRuntime private constructor(context: Context) {
                 result.trim()
             } finally {
                 temporary.delete()
+                if (projectorLoaded) {
+                    QwenVisionNative.instance.releaseProjector()
+                    initializedProjectorPath = null
+                }
             }
-        } }
+            }
+        }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
         engineMutex.withLock { withContext(Dispatchers.IO) {

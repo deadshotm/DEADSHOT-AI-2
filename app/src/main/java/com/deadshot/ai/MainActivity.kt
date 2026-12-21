@@ -117,22 +117,38 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             .putBoolean("wake_consent_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
-        if (granted) {
-            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                .onFailure {
-                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
-                        "Always-Ready voice could not start: " + (it.message ?: "Android rejected the microphone service.")
-                    )
-                }
-        }
         showWakeConsent = false
     }
-    LaunchedEffect(Unit) {
-        if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
-            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
-        ) {
-            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+
+    // The release APK already contains the pinned offline model bundle. Prepare
+    // it automatically in the background; never ask the owner to download/load
+    // the Master Brain manually. A failure remains visible through runtime state.
+    LaunchedEffect(runtime, showWakeConsent) {
+        // Finish the first-run microphone choice before starting the memory-heavy
+        // local model load, avoiding a race with foreground audio initialisation.
+        if (!showWakeConsent) {
+            try {
+                runtime.prepareOfflineMasterBrain()
+                // Start the shared audio pipeline only after the memory-heavy
+                // Master Brain has loaded successfully.
+                if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+                    context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+                ) {
+                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        .onFailure {
+                            com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                                "Always-Ready voice could not start: " +
+                                    (it.message ?: "Android rejected the microphone service.")
+                            )
+                        }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Runtime records the exact blocked reason for the Home readiness UI.
+            }
         }
     }
     if (showWakeConsent) {
@@ -972,6 +988,40 @@ private fun SecurityScreen(
                 ) {
                     Text(if (environmentalSoundModelInstalled) "ENVIRONMENT SOUND MODEL INSTALLED" else "INSTALL OPTIONAL ENVIRONMENT SOUND MODEL", fontSize = 9.sp)
                 }
+            }
+        }
+
+        val bundledTtsModels = remember(runtime.ttsAssets) { runtime.ttsAssets.models() }
+        val tinySwaraInfo = bundledTtsModels.firstOrNull { it.id == "tiny-swara" }
+        val mithiTinyInfo = bundledTtsModels.firstOrNull { it.id == "mithi-tiny" }
+        val tinySwaraRuntimeLabel = if (tinySwaraInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) {
+            "ASSET MANIFEST PRESENT · NATIVE ADAPTER NOT ACTIVE"
+        } else "ASSET MANIFEST NOT AVAILABLE"
+        val mithiTinyRuntimeLabel = if (mithiTinyInfo?.runtimeStatus?.startsWith("ASSETS_BUNDLED") == true) {
+            "ASSET MANIFEST PRESENT · ANDROID ADAPTER NOT ACTIVE"
+        } else "ASSET MANIFEST NOT AVAILABLE"
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text("BUNDLED NARRATION MODELS · RUNTIME STATUS", color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "TINY-SWARA · Bengali BF/BM · $tinySwaraRuntimeLabel",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                Text(
+                    "MITHI TINY · 11 languages · $mithiTinyRuntimeLabel",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
+                Text(
+                    "These model files are packaged for a future native runtime, not yet usable as selectable voices. Current narration uses an installed Android offline TTS voice; Bengali/English availability depends on voices installed on this phone.",
+                    color = Muted, fontSize = 9.sp, lineHeight = 14.sp
+                )
             }
         }
 

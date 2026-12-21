@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.ConversationContextBuilder
@@ -68,6 +69,8 @@ import com.deadshot.ai.core.brain.runCatchingCancellable
 import com.deadshot.ai.core.brain.PendingSkillApproval
 import com.deadshot.ai.core.memory.EncryptedMemoryStore
 import com.deadshot.ai.core.memory.MemoryEntry
+import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
+import com.deadshot.ai.core.brain.TaskJournalEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
 import com.deadshot.ai.core.skills.SkillInvocationParser
@@ -444,8 +447,13 @@ fun AssistantChatScreen(
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
                     scope.launch {
-                        val resumeProjectId = prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
-                            ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
+                        val approvalCommand = Regex(
+                            "^APPROVE SAVED CREATOR WORKFLOW ([A-Za-z0-9._-]{4,64}) STEP ([A-Za-z0-9._-]{1,64})$"
+                        ).matchEntire(prompt.trim())
+                        val approvedWorkflowStepIds = approvalCommand?.groupValues?.get(2)?.let { setOf(it) }.orEmpty()
+                        val resumeProjectId = approvalCommand?.groupValues?.get(1)
+                            ?: prompt.takeIf { it.startsWith("RESUME SAVED CREATOR WORKFLOW ") }
+                                ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
@@ -461,6 +469,19 @@ fun AssistantChatScreen(
                                 require(decodedCheckpoint.plan.id == savedProject.id) {
                                     "Saved workflow ID does not match its Creator project record."
                                 }
+                                if (approvalCommand != null) {
+                                    require(savedProject.status == "PAUSED_FOR_APPROVAL") {
+                                        "This project is not paused for owner approval."
+                                    }
+                                    val approvedStep = decodedCheckpoint.plan.steps.singleOrNull {
+                                        it.id == approvalCommand.groupValues[2]
+                                    } ?: throw IllegalArgumentException(
+                                        "The requested approval step does not exist in this saved workflow."
+                                    )
+                                    require(ActionRiskPolicy.decision(approvedStep.actionKind).required) {
+                                        "This step does not require elevated owner approval; it cannot be approved through this command."
+                                    }
+                                }
                                 resumeProject = savedProject
                                 resumeCheckpoint = decodedCheckpoint
                             }
@@ -475,8 +496,10 @@ fun AssistantChatScreen(
                                 appendLine("Select relevant specialist skills yourself from the catalogue below. Skills are backend-only; never ask the owner to choose or test individual skills.")
                                 appendLine("For a multi-step task or a selected Creator Studio topic, emit one <DEADSHOT_WORKFLOW_PLAN>{...JSON...}</DEADSHOT_WORKFLOW_PLAN> block after your concise natural-language acknowledgement.")
                                 appendLine("""Workflow JSON schema: {"workflow_id":"stable-id","title":"short title","steps":[{"id":"step-id","skill_id":"catalogue-id","instruction":"bounded task instructions","depends_on":["earlier-step-id"],"action_kind":"CREATE_LOCAL_DRAFT"}]}. Use exact catalogue IDs and exact ActionKind names.""")
-                                appendLine("Create a dependency-ordered chain. Use CREATE_LOCAL_DRAFT or EDIT_LOCAL_DRAFT for local creative production and READ_LOCAL_FILE for read-only local lookup. Do not include publish, send, purchase, account changes, permission grants or delete steps unless the owner explicitly asked for them; those actions require approval.")
-                                appendLine("Do not claim unregistered skills or missing engines executed. The host validates plans and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
+                                appendLine("Create a dependency DAG, not a forced serial chain. Use only specialist agents needed for this objective; do not invoke the whole catalogue. Steps with no real dependency should be separate branches so the host can schedule eligible agents together. Declare every real dependency explicitly.")
+                                appendLine("The mobile scheduler allows at most TWO agents at once, and only adapters that explicitly opt into PARALLEL_SAFE can run concurrently. Model-backed, stateful, file-writing and other non-opted-in adapters remain serial. Sensitive, destructive, external or unknown actions are always isolated and require explicit owner approval.")
+                                appendLine("For important deliverables, add a distinct reviewer/QA specialist step that depends on the artefact it reviews. The reviewer must challenge evidence, limitations and failure cases rather than repeat the creator's claims. Model-only peer review is advisory; never describe it as deterministic source, licence, media or device verification.")
+                                appendLine("Do not claim unregistered skills or missing engines executed. The host validates the graph and executes only real registered adapters. If an adapter is unavailable, mark that step blocked; do not simulate its output.")
                                 appendLine("Do not make independent text-only planning or provisional drafts depend on a blocked live-research or media-render step. Continue safe independent branches, clearly mark all claims needing verification, and use dependencies only when a later step genuinely needs the earlier output.")
                                 appendLine("""For simple conversational questions, do not emit a workflow plan. The only additional direct model tool currently allowed is a read-only local capability lookup: <DEADSHOT_TOOL_CALL>{"skill_id":"local_capability_catalog_search","instruction":"short search query"}</DEADSHOT_TOOL_CALL>.""")
                                 appendLine("Never emit shell commands, executable code, arbitrary paths, URLs, extra protocol fields or self-granted owner approval.")
@@ -646,6 +669,7 @@ fun AssistantChatScreen(
                                     }
                                     val workflowResult = brain.workflowOrchestrator.execute(
                                         plan,
+                                        ownerApprovedStepIds = approvedWorkflowStepIds,
                                         sensitivity = sensitivity,
                                         resumeResults = completedStepResults
                                     ) { step ->
@@ -660,6 +684,13 @@ fun AssistantChatScreen(
                                         }
                                         val stepText = "WORKFLOW STEP ${step.stepId} · $label\\n${step.message}".take(2_400)
                                         lines += ChatLine(nextId++, false, stepText)
+                                        if (step.status == WorkflowStepStatus.NEEDS_APPROVAL) {
+                                            lines += ChatLine(
+                                                nextId++,
+                                                false,
+                                                "EXPLICIT OWNER APPROVAL REQUIRED · To approve only this saved step, send exactly: APPROVE SAVED CREATOR WORKFLOW ${plan.id} STEP ${step.stepId}"
+                                            )
+                                        }
                                         if (step.status == WorkflowStepStatus.SUCCEEDED) {
                                             completedStepResults.removeAll { it.stepId == step.stepId }
                                             completedStepResults += WorkflowStepResult(
@@ -1255,10 +1286,12 @@ fun ConversationHistoryScreen(
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
+    val taskJournal = remember(context) { EncryptedTaskExecutionJournal(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val taskEntries = remember { mutableStateListOf<TaskJournalEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
@@ -1271,18 +1304,24 @@ fun ConversationHistoryScreen(
     var mediaArtifacts by remember { mutableStateOf<List<CreatorFinalExportArtifact>>(emptyList()) }
     var loadingMedia by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupText by remember { mutableStateOf("") }
+    var confirmBackupReplace by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         loading = true
         val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
+        val taskResult = runCatchingCancellable { withContext(Dispatchers.IO) { taskJournal.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
+        taskEntries.clear()
+        taskEntries.addAll(taskResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (memoryResult.isFailure || taskResult.isFailure || projectResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: taskResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1314,6 +1353,32 @@ fun ConversationHistoryScreen(
                 }) { Text("DELETE ALL") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } }
+        )
+    }
+
+    if (confirmBackupReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmBackupReplace = false },
+            title = { Text("Replace all local memory?") },
+            text = { Text("This replaces current encrypted memory with the validated backup. Creator projects and task history are not affected.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBackupReplace = false
+                    scope.launch {
+                        val result = runCatchingCancellable {
+                            withContext(Dispatchers.IO) {
+                                memoryStore.restoreEncryptedBackup(backupText, backupPassphrase.toCharArray(), replaceExisting = true)
+                            }
+                        }
+                        status = result.fold(
+                            { count -> "Restored " + count + " memory entries by replacing local memory." },
+                            { error -> "Backup restore failed: " + (error.message ?: "invalid backup") }
+                        )
+                        if (result.isSuccess) reload()
+                    }
+                }) { Text("REPLACE MEMORY") }
+            },
+            dismissButton = { TextButton(onClick = { confirmBackupReplace = false }) { Text("CANCEL") } }
         )
     }
 
@@ -1420,6 +1485,86 @@ fun ConversationHistoryScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
             TextButton(onClick = { showProjects = true }, enabled = !showProjects) { Text("PROJECTS") }
+        }
+        if (!showProjects) {
+            Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("ENCRYPTED MEMORY BACKUP", color = AiText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Portable AES-256-GCM backup. Keep the passphrase safe; DEADSHOT cannot recover it.", color = AiMuted, fontSize = 10.sp)
+                    OutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it.take(256) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Passphrase (12–256 characters)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && !loading,
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatchingCancellable {
+                                        withContext(Dispatchers.IO) { memoryStore.exportEncryptedBackup(backupPassphrase.toCharArray()) }
+                                    }
+                                    backupText = result.getOrDefault("")
+                                    status = if (result.isSuccess) "Encrypted backup generated. Copy and store the complete backup text safely." else "Backup export failed: " + (result.exceptionOrNull()?.message ?: "storage error")
+                                }
+                            }
+                        ) { Text("EXPORT BACKUP") }
+                    }
+                    OutlinedTextField(
+                        value = backupText,
+                        onValueChange = { backupText = it.take(1_500_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Encrypted backup text · paste to restore") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && backupText.isNotBlank() && !loading,
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatchingCancellable {
+                                        withContext(Dispatchers.IO) {
+                                            memoryStore.restoreEncryptedBackup(backupText, backupPassphrase.toCharArray(), replaceExisting = false)
+                                        }
+                                    }
+                                    status = result.fold(
+                                        { count -> "Merged " + count + " validated memory entries; existing IDs were preserved." },
+                                        { error -> "Backup restore failed: " + (error.message ?: "invalid backup") }
+                                    )
+                                    if (result.isSuccess) reload()
+                                }
+                            }
+                        ) { Text("RESTORE / MERGE") }
+                        TextButton(
+                            enabled = backupPassphrase.length >= 12 && backupText.isNotBlank() && !loading,
+                            onClick = { confirmBackupReplace = true }
+                        ) { Text("REPLACE ALL") }
+                    }
+                }
+            }
+            if (taskEntries.isNotEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("TASK JOURNAL · OWNER REVIEW", color = AiText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        taskEntries.take(5).forEach { entry ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(entry.status + " · " + entry.skillId + " · " + entry.taskId, color = if (entry.requiresOwnerReviewAfterRestart) Color(0xFFFFC66D) else AiAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text(entry.instruction.take(180), color = AiText, fontSize = 10.sp, maxLines = 2)
+                                Text(
+                                    if (entry.requiresOwnerReviewAfterRestart) "Interrupted by process restart. Review manually; this task will never auto-replay."
+                                    else entry.message,
+                                    color = AiMuted, fontSize = 9.sp, maxLines = 3
+                                )
+                            }
+                        }
+                        if (taskEntries.size > 5) Text("Showing latest five of " + taskEntries.size + " entries.", color = AiMuted, fontSize = 9.sp)
+                    }
+                }
+            }
         }
         if (!showProjects) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

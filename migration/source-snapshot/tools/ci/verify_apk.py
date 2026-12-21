@@ -8,14 +8,16 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
-MAX_APK_BYTES = 900 * 1024 * 1024
+MAX_APK_BYTES = 2 * 1024 * 1024 * 1024
 MAX_TTS_BYTES = 64 * 1024 * 1024
 MAX_OFFLINE_AUDIO_BYTES = 140 * 1024 * 1024
-BUNDLED_GGUF_ALLOWLIST = {"assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf"}
+BUNDLED_GGUF_ALLOWLIST = {"assets/models/qwen3.5-2b-Q4_K_M.gguf", "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf"}
+QWEN_MASTER_BRAIN_SHA256 = "9a3d0aa6c920f096441139b6a254542da855223fdad06855ea00c6c087fd713d"
 QWEN_VISION_PROJECTOR_SHA256 = "3dc9c77a3323342e6a08b85cf715bf8d8d20704fb50723ba2458487703cb9c24"
 REQUIRED = [
     "AndroidManifest.xml", "classes.dex", "assets/tts/asset-manifest.json",
-    "assets/models/asset-manifest.json", "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf",
+    "assets/models/asset-manifest.json", "assets/models/qwen3.5-2b-Q4_K_M.gguf",
+    "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf",
     "assets/audio/deadshot-keywords.txt", "assets/audio/deadshot-keywords-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/model-manifest.json",
     "assets/audio/models/wake-word/deadshot-en/encoder-epoch-12-avg-2-chunk-16-left-64.onnx",
@@ -83,11 +85,31 @@ def main() -> None:
                 fail("The Qwen text Master Brain and unrelated GGUF weights must not be embedded in the APK: " + ", ".join(unexpected_gguf[:8]))
             model_manifest_path = "assets/models/asset-manifest.json"
             model_manifest = json.loads(archive.read(model_manifest_path))
-            if model_manifest.get("assets_are_bundled") is not False:
-                fail("Model manifest incorrectly marks the text Master Brain as bundled.")
-            if any(str(item.get("path", "")).lower().endswith(".gguf")
-                   for item in model_manifest.get("files", [])):
-                fail("Model manifest contains a Qwen text GGUF payload entry.")
+            if model_manifest.get("assets_are_bundled") is not True:
+                fail("Model manifest does not confirm that the Qwen text Master Brain is bundled.")
+            qwen_record = next((item for item in model_manifest.get("files", [])
+                                if item.get("path") == "qwen3.5-2b-Q4_K_M.gguf"), None)
+            if qwen_record is None or qwen_record.get("sha256") != QWEN_MASTER_BRAIN_SHA256:
+                fail("Qwen text Master Brain manifest record is missing or does not match the pinned SHA-256.")
+            qwen_path = "assets/models/qwen3.5-2b-Q4_K_M.gguf"
+            qwen_info = archive.getinfo(qwen_path)
+            if qwen_info.file_size != int(qwen_record.get("size_bytes", -1)):
+                fail("Bundled Qwen text Master Brain size does not match its manifest.")
+            qwen_digest = hashlib.sha256()
+            qwen_total = 0
+            with archive.open(qwen_path, "r") as qwen_stream:
+                if qwen_stream.read(4) != b"GGUF":
+                    fail("Bundled Qwen text Master Brain has an invalid GGUF header.")
+                qwen_digest.update(b"GGUF")
+                qwen_total = 4
+                while True:
+                    block = qwen_stream.read(1024 * 1024)
+                    if not block:
+                        break
+                    qwen_digest.update(block)
+                    qwen_total += len(block)
+            if qwen_total != qwen_info.file_size or qwen_digest.hexdigest() != QWEN_MASTER_BRAIN_SHA256:
+                fail("Bundled Qwen text Master Brain failed size or SHA-256 verification.")
             projector = model_manifest.get("vision_projector", {})
             projector_path = "assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf"
             if (projector.get("bundled_in_apk") is not True
@@ -95,6 +117,15 @@ def main() -> None:
                     or projector.get("sha256") != QWEN_VISION_PROJECTOR_SHA256):
                 fail("Qwen vision-projector manifest does not match the pinned bundled asset.")
             projector_info = archive.getinfo(projector_path)
+            projector_record = next((item for item in model_manifest.get("files", [])
+                                     if item.get("path") == "mmproj-Qwen3.5-2B-Q8_0.gguf"), None)
+            if (projector_record is None
+                    or projector_record.get("sha256") != QWEN_VISION_PROJECTOR_SHA256
+                    or int(projector_record.get("size_bytes", -1)) != projector_info.file_size):
+                fail("Qwen vision projector is missing from the authoritative model file index.")
+            indexed_model_bytes = sum(int(item.get("size_bytes", -1)) for item in model_manifest.get("files", []))
+            if indexed_model_bytes != int(model_manifest.get("total_size_bytes", -1)):
+                fail("Qwen model manifest total_size_bytes does not match its indexed payloads.")
             minimum_size = int(projector.get("minimum_size_bytes", -1))
             maximum_size = int(projector.get("maximum_size_bytes", -1))
             if not minimum_size <= projector_info.file_size <= maximum_size:

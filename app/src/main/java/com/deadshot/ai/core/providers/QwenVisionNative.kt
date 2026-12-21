@@ -6,6 +6,7 @@ package com.deadshot.ai.core.providers
  */
 class QwenVisionNative private constructor() {
     external fun initializeProjector(projectorPath: String): Int
+    external fun releaseProjector()
 
     external fun processImagePrompt(
         imagePath: String,

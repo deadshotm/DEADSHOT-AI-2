@@ -2,6 +2,7 @@ package com.deadshot.ai
 
 import com.deadshot.ai.core.brain.BrainTask
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.TaskExecutionJournal
 import com.deadshot.ai.core.brain.TaskStatus
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.DeadshotSkill
@@ -54,6 +55,40 @@ class TaskOrchestratorTest {
         } catch (cancelled: CancellationException) {
             assertEquals("cancel requested", cancelled.message)
         }
+    }
+
+
+    @Test
+    fun journalsRunningAndCompletedTaskStates() = runBlocking {
+        val recorded = mutableListOf<TaskStatus>()
+        val journal = object : TaskExecutionJournal {
+            override fun record(task: BrainTask, status: TaskStatus, message: String, nowEpochMs: Long) {
+                recorded += status
+            }
+            override fun list() = emptyList<com.deadshot.ai.core.brain.TaskJournalEntry>()
+        }
+        val registry = registry { Result.success("done") }
+        val result = TaskOrchestrator(registry, journal).execute(
+            BrainTask("journal-task", "Read a local file", "test", ActionKind.READ_LOCAL_FILE)
+        )
+        assertEquals(TaskStatus.SUCCEEDED, result.status)
+        assertEquals(listOf(TaskStatus.RUNNING, TaskStatus.SUCCEEDED), recorded)
+    }
+
+    @Test
+    fun journalFailureBlocksExecutionBeforeSkillRuns() = runBlocking {
+        var executed = false
+        val journal = object : TaskExecutionJournal {
+            override fun record(task: BrainTask, status: TaskStatus, message: String, nowEpochMs: Long) {
+                throw IllegalStateException("storage unavailable")
+            }
+            override fun list() = emptyList<com.deadshot.ai.core.brain.TaskJournalEntry>()
+        }
+        val result = TaskOrchestrator(registry { executed = true; Result.success("done") }, journal).execute(
+            BrainTask("journal-block", "Read a local file", "test", ActionKind.READ_LOCAL_FILE)
+        )
+        assertEquals(TaskStatus.BLOCKED, result.status)
+        assertFalse(executed)
     }
 
     private fun registry(action: suspend () -> Result<String>): SkillRegistry = SkillRegistry().apply {

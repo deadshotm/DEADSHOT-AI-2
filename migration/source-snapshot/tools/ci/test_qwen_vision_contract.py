@@ -60,7 +60,7 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertNotIn("downloadQwen35VisionProjector()", card)
         self.assertNotIn("projectorRefreshToken", card)
 
-    def test_apk_bundles_only_qwen_vision_projector_not_text_master_brain(self):
+    def test_offline_apk_bundles_text_master_brain_and_vision_projector(self):
         gradle = self.read("app/build.gradle.kts")
         verifier = (ROOT / "tools/ci/verify_apk.py").read_text(encoding="utf-8")
         runtime = self.read("app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt")
@@ -68,11 +68,34 @@ class QwenVisionIntegrationContractTests(unittest.TestCase):
         self.assertIn('abiFilters += listOf("arm64-v8a")', gradle)
         self.assertIn('BUNDLED_GGUF_ALLOWLIST', verifier)
         self.assertIn('assets/models/mmproj-Qwen3.5-2B-Q8_0.gguf', verifier)
+        self.assertIn('assets/models/qwen3.5-2b-Q4_K_M.gguf', verifier)
+        self.assertIn('QWEN_MASTER_BRAIN_SHA256', verifier)
+        self.assertIn('projector_record = next(', verifier)
+        self.assertIn('indexed_model_bytes != int(model_manifest.get("total_size_bytes", -1))', verifier)
         self.assertIn('appContext.assets.open(QWEN_VISION_PROJECTOR_ASSET)', runtime)
         self.assertNotIn('QWEN_VISION_PROJECTOR_URL', runtime)
         self.assertNotIn('downloadQwen35VisionProjector', runtime)
         self.assertIn('master brain', bundler.lower())
+        text_bundler = (ROOT / "tools/ci/bundle_model_assets.py").read_text(encoding="utf-8")
+        self.assertIn("QWEN_SHA256", text_bundler)
+        self.assertIn("PROJECTOR_SHA256", bundler)
+        self.assertIn('assets_are_bundled', bundler)
+        self.assertIn('"projector_asset"', bundler)
+        self.assertIn('files.append({', bundler)
         self.assertIn('"lib/arm64-v8a/libai-chat.so"', verifier)
+
+    def test_current_root_app_bootstraps_bundled_master_brain_automatically(self):
+        repo_root = ROOT if (ROOT / "app").is_dir() else ROOT.parents[1]
+        runtime = (repo_root / "app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt").read_text(encoding="utf-8")
+        app_runtime = (repo_root / "app/src/main/java/com/deadshot/ai/DeadshotRuntime.kt").read_text(encoding="utf-8")
+        main = (repo_root / "app/src/main/java/com/deadshot/ai/MainActivity.kt").read_text(encoding="utf-8")
+        home = (repo_root / "app/src/main/java/com/deadshot/ai/DeadshotHomeScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("suspend fun prepareBundledMasterBrain()", runtime)
+        self.assertIn('requireAsset("models/$QWEN_FILE_NAME")', runtime)
+        self.assertIn("requireAsset(QWEN_VISION_PROJECTOR_ASSET)", runtime)
+        self.assertIn("suspend fun prepareOfflineMasterBrain()", app_runtime)
+        self.assertIn("runtime.prepareOfflineMasterBrain()", main)
+        self.assertIn("OFFLINE CORE · PREPARING AUTOMATICALLY", home)
 
 
 if __name__ == "__main__":

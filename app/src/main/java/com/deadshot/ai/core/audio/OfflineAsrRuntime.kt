@@ -1,6 +1,8 @@
 package com.deadshot.ai.core.audio
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.app.ActivityManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -11,6 +13,7 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -276,6 +279,13 @@ class OfflineAsrRuntime(context: Context) {
             require(isInstalled) { "Download the offline Whisper Tiny speech model first." }
             ensureVerifiedAssets()
             requireMemoryHeadroom()
+            // Microphone permission is runtime-controlled and may be revoked at any time.
+            // Check it at the point of use, not only in the UI/service that launched ASR.
+            if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                throw SecurityException("Microphone permission is not granted. Enable RECORD_AUDIO to use offline speech recognition.")
+            }
             val sampleRate = SAMPLE_RATE
             val minBuffer = AudioRecord.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -283,13 +293,17 @@ class OfflineAsrRuntime(context: Context) {
             require(minBuffer > 0) { "Android could not allocate the microphone input buffer." }
             val buffer = ShortArray(FRAME_SAMPLES)
             val audio = ArrayList<Float>(sampleRate * MAX_RECORD_SECONDS)
-            val recorder = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuffer * 2, buffer.size * 2)
-            )
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuffer * 2, buffer.size * 2)
+                )
+            } catch (error: SecurityException) {
+                throw IOException("Microphone permission was revoked before offline recording could start.", error)
+            }
             require(recorder.state == AudioRecord.STATE_INITIALIZED) {
                 recorder.release()
                 "Android microphone could not be initialized."
@@ -298,10 +312,20 @@ class OfflineAsrRuntime(context: Context) {
             var speechStarted = false
             var trailingSilenceSamples = 0
             try {
+                if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    throw SecurityException("Microphone permission was revoked before recording started.")
+                }
                 recorder.startRecording()
                 onStatus("Listening offline… speak now.")
                 while (audio.size < sampleRate * MAX_RECORD_SECONDS) {
                     currentCoroutineContext().ensureActive()
+                    if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        throw SecurityException("Microphone permission was revoked during recording.")
+                    }
                     val read = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                     if (read < 0) throw IOException("Microphone read failed with code $read.")
                     if (read == 0) continue
@@ -322,6 +346,8 @@ class OfflineAsrRuntime(context: Context) {
                         break
                     }
                 }
+            } catch (error: SecurityException) {
+                throw IOException("Microphone permission changed while offline speech was being recorded.", error)
             } finally {
                 runCatching { recorder.stop() }
                 recorder.release()

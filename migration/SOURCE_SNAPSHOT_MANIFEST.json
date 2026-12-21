@@ -553,8 +553,8 @@
     },
     {
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt",
-      "sha": "3df9c03d26fb027cb318d5767741a7eb5b264d53",
-      "size": 33266,
+      "sha": "e9843e0db8582345620b5a862c04d50683f835e1",
+      "size": 35652,
       "storage": "direct"
     },
     {
@@ -961,8 +961,8 @@
     },
     {
       "path": "tools/ci/bundle_model_assets.py",
-      "sha": "5ba993eb3478f9e98e02b8d29665f6291c39173c",
-      "size": 3286,
+      "sha": "00d307e5339129e94cc5c8a8ca9bcda69c8aeb95",
+      "size": 6323,
       "storage": "direct"
     },
     {
@@ -973,8 +973,8 @@
     },
     {
       "path": "tools/ci/bundle_qwen_vision_projector.py",
-      "sha": "493b404a43b0dd8710ae3d166af4f39a84c83fd5",
-      "size": 6405,
+      "sha": "adb0c6b53f6bf3d4efdd6af32b70352d826c6429",
+      "size": 7134,
       "storage": "direct"
     },
     {
@@ -1027,8 +1027,8 @@
     },
     {
       "path": "tools/ci/test_qwen_vision_contract.py",
-      "sha": "2987c1c863f70160db3063a79aa2422b4564df7c",
-      "size": 4454,
+      "sha": "9fa083d3ec06591460a65b35d6c4a5319439c141",
+      "size": 6171,
       "storage": "direct"
     },
     {
@@ -1051,8 +1051,8 @@
     },
     {
       "path": "tools/ci/verify_apk.py",
-      "sha": "4f05f6c8913091c3a1db7aca075b02d5efbc0dc8",
-      "size": 13198,
+      "sha": "90171757a126eaced681e2d705b3f8dc2d1d5d52",
+      "size": 15417,
       "storage": "direct"
     }
   ]

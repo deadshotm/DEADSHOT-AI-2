@@ -183,6 +183,7 @@ fun DeadshotHomeScreen(
 ) {
     val context = LocalContext.current
     val audio by AudioUiStateStore.state.collectAsState()
+    val bootstrap by runtime.offlineBootstrapStatus.collectAsState()
     var health by remember(runtime) { mutableStateOf(runtime.brain.health()) }
     var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
@@ -221,8 +222,9 @@ fun DeadshotHomeScreen(
     val activeMode = if (online) "ONLINE" else "OFFLINE"
     val brainModelStatus = when {
         health.localModelReady -> "Qwen 3.5-2B · READY"
-        runtime.localModel.selectedModel != null -> "Qwen 3.5-2B · TAP TO LOAD"
-        else -> "Qwen 3.5-2B · DOWNLOAD REQUIRED"
+        bootstrap.startsWith("BLOCKED") -> "OFFLINE CORE · SETUP BLOCKED"
+        bootstrap == "CANCELLED" -> "OFFLINE CORE · SETUP PAUSED"
+        else -> "OFFLINE CORE · PREPARING AUTOMATICALLY"
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HomeInk)) {
@@ -272,6 +274,14 @@ fun DeadshotHomeScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, HomeBlue.copy(alpha = 0.72f))
                     ) {
                         Text(brainModelStatus, Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = HomeText, fontSize = 9.sp)
+                        if (bootstrap.startsWith("BLOCKED")) {
+                            Text(
+                                bootstrap.removePrefix("BLOCKED: ").take(110),
+                                color = Color(0xFFFF8292),
+                                fontSize = 8.sp,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
             }

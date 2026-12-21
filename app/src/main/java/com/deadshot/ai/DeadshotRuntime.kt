@@ -5,6 +5,7 @@ import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
 import com.deadshot.ai.core.brain.TaskOrchestrator
+import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
 import com.deadshot.ai.core.models.BundledModelAssets
 import com.deadshot.ai.core.audio.BundledTtsAssets
 import com.deadshot.ai.core.audio.AndroidPlatformNarrationEngine
@@ -36,6 +37,9 @@ import com.deadshot.ai.core.workflow.CreatorYouTubeApiClient
 import com.deadshot.ai.core.workflow.CreatorYouTubeChannelManager
 import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
 /** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
@@ -70,9 +74,32 @@ class DeadshotRuntime(context: Context) {
     val skillRegistry = SkillRegistry().apply {
         register(LocalKnowledgeLookupSkill(localKnowledge))
     }
-    val taskOrchestrator = TaskOrchestrator(skillRegistry)
+    val taskJournal = EncryptedTaskExecutionJournal(context.applicationContext)
+    val taskOrchestrator = TaskOrchestrator(skillRegistry, taskJournal)
     /** Qwen3.5-2B is the only selected on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
+
+    private val _offlineBootstrapStatus = MutableStateFlow("PREPARING")
+    val offlineBootstrapStatus: StateFlow<String> = _offlineBootstrapStatus
+
+    /**
+     * Automatically verifies, installs and loads the single bundled offline
+     * Master Brain. No owner download/import step is part of the release path.
+     */
+    suspend fun prepareOfflineMasterBrain() {
+        _offlineBootstrapStatus.value = "VERIFYING_BUNDLED_ASSETS"
+        try {
+            localModel.prepareBundledMasterBrain()
+            _offlineBootstrapStatus.value = "READY"
+        } catch (cancelled: CancellationException) {
+            _offlineBootstrapStatus.value = "CANCELLED"
+            throw cancelled
+        } catch (error: Exception) {
+            _offlineBootstrapStatus.value =
+                "BLOCKED: " + (error.message ?: "Offline Master Brain setup failed.")
+            throw error
+        }
+    }
 
     private val localModelProvider = KnowledgeAugmentingProvider(
         LocalLlamaProvider(localModel), localKnowledge
@@ -89,7 +116,8 @@ class DeadshotRuntime(context: Context) {
     val brain = DeadshotBrain(
         skillRegistry = skillRegistry,
         modelRouter = ModelRouter(initialProviders()),
-        professionalSkillProfiles = professionalSkillProfiles
+        professionalSkillProfiles = professionalSkillProfiles,
+        taskJournal = taskJournal
     )
 
     init {

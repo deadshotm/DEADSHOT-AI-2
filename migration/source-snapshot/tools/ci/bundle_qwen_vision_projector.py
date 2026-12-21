@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle the pinned Qwen3.5 Q8_0 vision projector; keep text Master Brain on-demand."""
+"""Bundle the pinned Qwen3.5 Q8_0 vision projector with the offline Master Brain."""
 from __future__ import annotations
 
 import argparse
@@ -105,10 +105,24 @@ def bundle(app_module: Path) -> dict:
     if not manifest_path.is_file():
         raise RuntimeError("Run bundle_model_assets.py before bundling the Qwen vision projector.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("assets_are_bundled") is not False:
-        raise RuntimeError("The Qwen text Master Brain must remain an owner-triggered download.")
+    if manifest.get("assets_are_bundled") is not True:
+        raise RuntimeError("The Qwen text Master Brain must be bundled before adding its vision projector.")
     destination = model_assets / PROJECTOR_FILE
     result = download_projector(destination)
+    # Keep the general file index authoritative and make repeated runs idempotent.
+    files = manifest.setdefault("files", [])
+    files[:] = [item for item in files if item.get("path") != PROJECTOR_FILE]
+    files.append({
+        "path": PROJECTOR_FILE,
+        "size_bytes": result["size_bytes"],
+        "sha256": result["sha256"],
+    })
+    manifest["total_size_bytes"] = sum(int(item["size_bytes"]) for item in files)
+    models = manifest.get("models", [])
+    if len(models) != 1 or models[0].get("id") != "qwen35":
+        raise RuntimeError("The offline APK must declare exactly one Qwen3.5 Master Brain model.")
+    models[0]["projector_asset"] = PROJECTOR_FILE
+    models[0]["modalities"] = ["text", "image"]
     manifest["vision_projector"] = {
         "id": "qwen35_vision_projector",
         "file": PROJECTOR_FILE,
@@ -139,7 +153,7 @@ def main() -> None:
         result = bundle(args.app_module.resolve())
     except Exception as error:
         raise SystemExit(f"::error::Qwen vision projector bundling failed: {error}") from error
-    print("Bundled and verified the pinned Qwen vision projector; the text Master Brain remains on-demand.")
+    print("Bundled and verified the pinned Qwen text Master Brain and vision projector in the offline APK.")
     print(json.dumps(result, ensure_ascii=False))
 
 

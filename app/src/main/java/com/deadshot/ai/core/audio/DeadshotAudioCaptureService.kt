@@ -140,6 +140,13 @@ class DeadshotAudioCaptureService : Service() {
     }
 
     @Synchronized private fun startCapture() {
+        // Re-check at the point of use: permission may have been revoked after
+        // onStartCommand's earlier check. Android 11 can also revoke it while
+        // the service is alive, so the capture thread checks again before reads.
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            failService("Microphone permission was revoked before AudioRecord initialization.")
+            return
+        }
         if (!running.compareAndSet(false, true)) return
         val minBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -171,12 +178,18 @@ class DeadshotAudioCaptureService : Service() {
             val pcm = ShortArray(FRAME_SAMPLES)
             var captureErrorReported = false
             try {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    throw SecurityException("Microphone permission was revoked before recording started.")
+                }
                 audioRecord.startRecording()
                 check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     "Android did not enter the recording state."
                 }
                 AudioCaptureController.markActive(true)
                 while (running.get() && !Thread.currentThread().isInterrupted) {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        throw SecurityException("Microphone permission was revoked during capture.")
+                    }
                     val count = audioRecord.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
                     if (count > 0) {
                         val frame = FloatArray(count) { pcm[it] / 32768.0f }

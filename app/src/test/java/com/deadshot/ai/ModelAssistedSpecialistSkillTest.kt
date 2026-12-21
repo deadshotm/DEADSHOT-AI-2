@@ -6,6 +6,7 @@ import com.deadshot.ai.core.brain.ModelRequest
 import com.deadshot.ai.core.brain.ModelResponse
 import com.deadshot.ai.core.domain.ActionKind
 import com.deadshot.ai.core.skills.ModelAssistedSpecialistSkill
+import com.deadshot.ai.core.skills.SkillConcurrencyMode
 import com.deadshot.ai.core.skills.ProfessionalSkillCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,16 @@ class ModelAssistedSpecialistSkillTest {
         assertEquals(DataSensitivity.PUBLIC, captured?.sensitivity)
         assertTrue(output.contains("MODEL-ASSISTED TEXT ARTEFACT"))
         assertTrue(output.contains("unsupported facts marked"))
+    }
+
+
+    @Test
+    fun statelessTextAdapterOptsIntoTheBoundedParallelScheduler() {
+        val profile = ProfessionalSkillCatalog.find("documentary_story_architect")!!
+        val adapter = ModelAssistedSpecialistSkill(profile) { request ->
+            Result.success(ModelResponse("Advisory text only.", "test-provider"))
+        }
+        assertEquals(SkillConcurrencyMode.PARALLEL_SAFE, adapter.concurrencyMode)
     }
 
     @Test

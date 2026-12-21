@@ -176,6 +176,52 @@ class LocalLlamaRuntime private constructor(context: Context) {
             return@withContext destination
         }
 
+        // Prefer the verified Qwen text weights embedded in the Full Offline APK.
+        // The network downloader below remains a recovery path for older builds only.
+        val bundledAsset = "models/$QWEN_FILE_NAME"
+        val bundledExists = runCatching {
+            appContext.assets.open(bundledAsset).use { true }
+        }.getOrDefault(false)
+        if (bundledExists) {
+            val available = StatFs(modelDirectory.absolutePath).availableBytes
+            require(available >= MAX_MODEL_BYTES + MINIMUM_FREE_SPACE_BYTES) {
+                "Not enough free storage to install the bundled Qwen Master Brain. Keep at least 1 GiB free."
+            }
+            val bundledPart = File(modelDirectory, "$QWEN_FILE_NAME.bundle.part")
+            bundledPart.delete()
+            try {
+                appContext.assets.open(bundledAsset).buffered().use { input ->
+                    FileOutputStream(bundledPart, false).buffered(COPY_BUFFER_BYTES).use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        var total = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_MODEL_BYTES) {
+                                "Bundled Qwen Master Brain exceeds the 1.5 GiB safety limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                }
+                require(bundledPart.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
+                    "Bundled Qwen Master Brain has an unexpected file size."
+                }
+                validateGgufHeader(bundledPart)
+                if (!CancellableFileDigest.sha256(bundledPart).equals(QWEN_SHA256, ignoreCase = true)) {
+                    throw IOException("Bundled Qwen Master Brain failed SHA-256 verification.")
+                }
+                replaceQwenFile(bundledPart, destination)
+                return@withContext destination
+            } catch (error: Throwable) {
+                bundledPart.delete()
+                throw error
+            }
+        }
+
         val partial = File(modelDirectory, "$QWEN_FILE_NAME.part")
         if (partial.isFile && partial.length() in MINIMUM_QWEN_SIZE_BYTES..MAX_MODEL_BYTES) {
             val partialIsComplete = runCatchingCancellable {

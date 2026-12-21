@@ -19,7 +19,7 @@ import java.nio.file.Files
 
 class OpenScholarlyResearchSkillTest {
     @Test
-    fun researchSkillUsesLiveSourceRecordsForPublicOwnerTopic() = runBlocking {
+    fun researchSkillUsesLiveSourceRecordsForPublicOwnerTopic(): Unit = runBlocking {
         var capturedPrompt = ""
         val profile = ProfessionalSkillCatalog.find("research_verification")!!
         val repo = OpenScholarlyResearchRepository { url ->
@@ -62,7 +62,7 @@ class OpenScholarlyResearchSkillTest {
     }
 
     @Test
-    fun privateResearchFailsClosedWithoutCallingModel() = runBlocking {
+    fun privateResearchFailsClosedWithoutCallingModel(): Unit = runBlocking {
         var modelCalled = false
         val profile = ProfessionalSkillCatalog.find("research_verification")!!
         val projectsRoot = Files.createTempDirectory("deadshot-private-research-").toFile()
