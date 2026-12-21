@@ -114,6 +114,8 @@ internal class InferenceEngineImpl private constructor(
     override val state: StateFlow<InferenceEngine.State> = _state.asStateFlow()
 
     private var _readyForSystemPrompt = false
+    /** True only after the JNI llama.cpp backend has completed its native initialization. */
+    private var nativeBackendInitialized = false
     @Volatile
     private var _cancelGeneration = false
 
@@ -134,6 +136,7 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading native library...")
                 System.loadLibrary("ai-chat")
                 init(nativeLibDir)
+                nativeBackendInitialized = true
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
@@ -167,12 +170,28 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                load(pathToModel).let { result ->
+                    if (result != 0) {
+                        throw IOException(
+                            when (result) {
+                                1 -> "llama.cpp could not load the verified GGUF model. Check the native model-loader log for architecture, quantization or memory details."
+                                2 -> "llama.cpp rejected the GGUF while parsing native model metadata."
+                                else -> "llama.cpp model loading failed with native code $result."
+                            }
+                        )
+                    }
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                prepare().let { result ->
+                    if (result != 0) {
+                        throw IOException(
+                            when (result) {
+                                1 -> "Qwen weights opened, but llama.cpp could not allocate the inference context. Free more RAM and retry."
+                                2 -> "llama.cpp could not initialize the model chat template."
+                                3 -> "llama.cpp could not allocate the text sampler."
+                                else -> "Failed to prepare native inference resources (code $result)."
+                            }
+                        )
+                    }
                 }
                 Log.i(TAG, "Model loaded!")
                 _readyForSystemPrompt = true
@@ -305,9 +324,17 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
+                    if (!nativeBackendInitialized) {
+                        throw IllegalStateException(
+                            "The native llama.cpp backend did not finish initialization. This error cannot be repaired by reloading the GGUF; fully stop and reopen DEADSHOT, then check the diagnostic if it repeats.",
+                            state.exception
+                        )
+                    }
+                    Log.i(TAG, "Releasing partially loaded llama.cpp resources after inference error...")
+                    _readyForSystemPrompt = false
+                    unload()
                     _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Native resources released; the verified model can be loaded again.")
                     Unit
                 }
 
@@ -323,10 +350,19 @@ internal class InferenceEngineImpl private constructor(
         _cancelGeneration = true
         runBlocking(llamaDispatcher) {
             _readyForSystemPrompt = false
-            when(_state.value) {
-                is InferenceEngine.State.Uninitialized -> {}
-                is InferenceEngine.State.Initialized -> shutdown()
-                else -> { unload(); shutdown() }
+            if (nativeBackendInitialized) {
+                when (_state.value) {
+                    is InferenceEngine.State.ModelReady,
+                    is InferenceEngine.State.Error,
+                    is InferenceEngine.State.LoadingModel,
+                    is InferenceEngine.State.ProcessingSystemPrompt,
+                    is InferenceEngine.State.ProcessingUserPrompt,
+                    is InferenceEngine.State.Generating,
+                    is InferenceEngine.State.Benchmarking -> unload()
+                    else -> Unit
+                }
+                shutdown()
+                nativeBackendInitialized = false
             }
         }
         llamaScope.cancel()
