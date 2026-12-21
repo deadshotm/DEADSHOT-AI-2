@@ -1331,7 +1331,8 @@ fun AssistantChatScreen(
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
-            }            if (historySaveStatus.isNotBlank()) {
+            }
+            if (historySaveStatus.isNotBlank()) {
                 Text(historySaveStatus, color = if (historySaveStatus.contains("failed", true)) Color(0xFFFFC66D) else AiMuted, fontSize = 9.sp)
             }
             Text(
