@@ -16,6 +16,25 @@ class LocalLlamaProvider(
     override val isReady: Boolean
         get() = runtime.isQwen35Loaded
 
+    override suspend fun generateStreaming(
+        request: ModelRequest,
+        onChunk: suspend (String) -> Unit
+    ): Result<ModelResponse> {
+        return try {
+            require(isReady) { "Load the local Master Brain before using the offline assistant." }
+            require(request.image == null) {
+                "The local text model does not accept image pixels. Use Android Native Screen Reader for screen text."
+            }
+            val answer = runtime.generateStreaming(request.prompt, onToken = onChunk)
+            require(answer.isNotBlank()) { "The local model returned an empty response." }
+            Result.success(ModelResponse(answer, id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
     override suspend fun generate(request: ModelRequest): Result<ModelResponse> {
         return try {
             require(isReady) { "Load the local Master Brain before using the offline assistant." }

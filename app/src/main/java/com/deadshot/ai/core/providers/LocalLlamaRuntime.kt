@@ -42,6 +42,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
     // load, unload, inference and the final model-file replacement.
     private val modelFileMutex = Mutex()
     private val engineMutex = Mutex()
+    private val nativeDiagnostics = LlamaNativeDiagnostics()
 
     private val engine: InferenceEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AiChat.getInferenceEngine(appContext)
@@ -503,7 +504,22 @@ class LocalLlamaRuntime private constructor(context: Context) {
             )
         }
         nativeEngineInitialized = true
-        engine.loadModel(model.absolutePath)
+        try {
+            engine.loadModel(model.absolutePath)
+        } catch (error: Exception) {
+            val nativeLog = runCatching { nativeDiagnostics.getLastNativeLog().trim() }.getOrDefault("")
+            val detail = buildString {
+                append("llama.cpp could not load the verified GGUF model. ")
+                append(error.message ?: error.javaClass.simpleName)
+                if (nativeLog.isNotBlank()) {
+                    append("\\n\\nNative llama.cpp loader log:\\n")
+                    append(nativeLog.takeLast(7000))
+                } else {
+                    append("\\nNative loader did not expose a warning/error log. Check ABI, model architecture support, quantization and available RAM.")
+                }
+            }
+            throw IllegalStateException(detail, error)
+        }
         val systemPrompt =
             "You are DEADSHOT, powered locally by Qwen3.5-2B. You are the single Master Brain for this device. " +
                 "Answer in the user's language, including Bengali and English. Be accurate, admit uncertainty, and never claim an action was completed unless a verified tool result confirms it. " +
@@ -519,7 +535,14 @@ class LocalLlamaRuntime private constructor(context: Context) {
     } }
 
     suspend fun generate(prompt: String, maxTokens: Int = DEFAULT_OUTPUT_TOKENS): String =
-        engineMutex.withLock { withContext(Dispatchers.IO) {
+        generateStreaming(prompt, maxTokens) { }
+
+    /** Collects native llama.cpp token chunks and forwards each chunk without waiting for completion. */
+    suspend fun generateStreaming(
+        prompt: String,
+        maxTokens: Int = DEFAULT_OUTPUT_TOKENS,
+        onToken: suspend (String) -> Unit
+    ): String = engineMutex.withLock { withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Local prompt cannot be blank." }
         require(prompt.length <= MAX_PROMPT_CHARACTERS) {
             "This prompt is too long for the current mobile context profile. Shorten it or reduce saved context."
@@ -528,10 +551,36 @@ class LocalLlamaRuntime private constructor(context: Context) {
         val output = StringBuilder()
         withTimeout(GENERATION_TIMEOUT_MS) {
             engine.sendUserPrompt(prompt, maxTokens.coerceIn(32, DEFAULT_OUTPUT_TOKENS))
-                .collect { token -> output.append(token) }
+                .collect { token ->
+                    output.append(token)
+                    onToken(token)
+                }
         }
         output.toString().trim()
     } }
+
+    /**
+     * Runs a real, local-only smoke test after the model is loaded.
+     * A loaded native context alone is not considered proof that generation works.
+     */
+    suspend fun testLocalMasterBrain(): Result<String> {
+        return try {
+            check(isQwen35Loaded) { "Load the Qwen3.5 Master Brain before running the inference test." }
+            val marker = "DEADSHOT QWEN LOCAL INFERENCE OK."
+            val answer = generate(
+                "Reply with exactly this text and nothing else: $marker",
+                maxTokens = 48
+            )
+            check(answer.contains(marker, ignoreCase = true)) {
+                "Qwen produced output, but did not pass the exact-response smoke test. Actual response: ${answer.take(300)}"
+            }
+            Result.success(answer)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
 
     fun modelName(): String = selectedModelDisplayName
 

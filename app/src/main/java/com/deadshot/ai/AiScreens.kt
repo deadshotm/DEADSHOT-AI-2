@@ -2,6 +2,8 @@ package com.deadshot.ai
 
 import android.Manifest
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -21,12 +23,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -129,6 +142,77 @@ private data class ChatLine(
 )
 
 @Composable
+private fun MarkdownMessage(content: String) {
+    val codeFence = Regex("(?s)\\x60{3}([A-Za-z0-9_+#.-]*)\\s*\\n(.*?)\\x60{3}")
+    var cursor = 0
+    val matches = codeFence.findAll(content).toList()
+    if (matches.isEmpty()) {
+        Text(inlineMarkdown(content), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        matches.forEach { match ->
+            if (match.range.first > cursor) {
+                Text(inlineMarkdown(content.substring(cursor, match.range.first).trimEnd()), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+            val language = match.groupValues[1].ifBlank { "code" }
+            val source = match.groupValues[2].trimEnd()
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF090D14), RoundedCornerShape(12.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(language.uppercase(Locale.ROOT), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    highlightCode(source),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    color = Color(0xFFE5EAF2),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            cursor = match.range.last + 1
+        }
+        if (cursor < content.length) {
+            Text(inlineMarkdown(content.substring(cursor).trimStart()), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
+private fun inlineMarkdown(source: String): AnnotatedString = buildAnnotatedString {
+    val pattern = Regex("\\x60([^\\x60]+)\\x60|\\*\\*([^*]+)\\*\\*")
+    var cursor = 0
+    pattern.findAll(source).forEach { match ->
+        append(source.substring(cursor, match.range.first))
+        if (match.groupValues[1].isNotEmpty()) {
+            withStyle(SpanStyle(color = Color(0xFF9FD6FF), fontFamily = FontFamily.Monospace)) { append(match.groupValues[1]) }
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = AiText)) { append(match.groupValues[2]) }
+        }
+        cursor = match.range.last + 1
+    }
+    append(source.substring(cursor))
+}
+
+private fun highlightCode(source: String): AnnotatedString = buildAnnotatedString {
+    val token = Regex("(?m)//.*$|#.*$|\\\"(?:\\\\.|[^\\\"])*\\\"|'(?:\\\\.|[^'\\\\])*'|\\b(?:fun|val|var|class|object|interface|return|if|else|when|for|while|suspend|private|public|override|import|package|const|true|false|null|def|async|await|from|as|try|catch|throw|new|final|static|void|int|String)\\b|\\b\\d+(?:\\.\\d+)?\\b")
+    var cursor = 0
+    token.findAll(source).forEach { match ->
+        append(source.substring(cursor, match.range.first))
+        val value = match.value
+        val color = when {
+            value.startsWith("//") || value.startsWith("#") -> Color(0xFF7F9B86)
+            value.startsWith("\\\"") || value.startsWith("'") -> Color(0xFFD7A879)
+            value.firstOrNull()?.isDigit() == true -> Color(0xFFB9A2F5)
+            else -> Color(0xFF82CFFF)
+        }
+        withStyle(SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(value) }
+        cursor = match.range.last + 1
+    }
+    append(source.substring(cursor))
+}
+
+@Composable
 fun AssistantChatScreen(
     brain: DeadshotBrain,
     onSetup: () -> Unit,
@@ -157,8 +241,10 @@ fun AssistantChatScreen(
     var publicPrompt by remember { mutableStateOf(false) }
     var rememberExchange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showPrivacyControls by remember { mutableStateOf(false) }
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
@@ -241,10 +327,32 @@ fun AssistantChatScreen(
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engine.setLanguage(Locale.getDefault())
+                val requestedLocale = Locale.getDefault()
+                val offlineVoice = engine.voices.orEmpty()
+                    .filter { voice ->
+                        !voice.isNetworkConnectionRequired &&
+                            voice.locale.language.equals(requestedLocale.language, ignoreCase = true)
+                    }
+                    .sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.latency })
+                    .firstOrNull()
+                val voiceResult = if (offlineVoice != null) engine.setVoice(offlineVoice) else TextToSpeech.ERROR
+                val languageResult = if (voiceResult == TextToSpeech.SUCCESS) {
+                    engine.setLanguage(offlineVoice!!.locale)
+                } else TextToSpeech.ERROR
                 mainHandler.post {
-                    ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    ttsReady = voiceResult == TextToSpeech.SUCCESS &&
+                        languageResult != TextToSpeech.LANG_MISSING_DATA &&
                         languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (!ttsReady) {
+                        voiceStatus = "No installed offline Android voice matches ${requestedLocale.language}. Online voices are deliberately not used."
+                    } else {
+                        voiceStatus = "Offline Android TTS ready · ${offlineVoice!!.name}"
+                    }
+                }
+            } else {
+                mainHandler.post {
+                    ttsReady = false
+                    voiceStatus = "Android Text-to-Speech engine initialization failed."
                 }
             }
         }
@@ -515,7 +623,7 @@ fun AssistantChatScreen(
                     }
                     busy = true
                     AudioUiStateStore.thinking("Processing your message with the Master Brain.")
-                    scope.launch {
+                    generationJob = scope.launch {
                         val approvalCommand = Regex(
                             "^APPROVE SAVED CREATOR WORKFLOW ([A-Za-z0-9._-]{4,64}) STEP ([A-Za-z0-9._-]{1,64})$"
                         ).matchEntire(prompt.trim())
@@ -525,6 +633,8 @@ fun AssistantChatScreen(
                                 ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
+                        var streamedAssistantLineId: Int? = null
+                        val streamedAssistantText = StringBuilder()
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
@@ -606,7 +716,20 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                brain.generateStreaming(ModelRequest(contextualPrompt, sensitivity)) { chunk ->
+                                    withContext(Dispatchers.Main.immediate) {
+                                        streamedAssistantText.append(chunk)
+                                        var lineId = streamedAssistantLineId
+                                        if (lineId == null) {
+                                            lineId = nextId++
+                                            streamedAssistantLineId = lineId
+                                            lines += ChatLine(lineId, false, streamedAssistantText.toString())
+                                        } else {
+                                            val index = lines.indexOfFirst { it.id == lineId }
+                                            if (index >= 0) lines[index] = lines[index].copy(text = streamedAssistantText.toString())
+                                        }
+                                    }
+                                }.getOrThrow()
                             }
                         }
 
@@ -695,7 +818,12 @@ fun AssistantChatScreen(
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
-                                lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                val streamedLineIndex = streamedAssistantLineId?.let { id -> lines.indexOfFirst { it.id == id } } ?: -1
+                                if (streamedLineIndex >= 0) {
+                                    lines[streamedLineIndex] = lines[streamedLineIndex].copy(text = assistantTextForMemory)
+                                } else {
+                                    lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                }
                                 if (resumeCheckpoint == null) {
                                     parsedWorkflow.warning?.let { warning ->
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
@@ -874,7 +1002,13 @@ fun AssistantChatScreen(
                                 persistConversationSnapshot()
                             },
                             onFailure = { error ->
-                                lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                val failureText = "Request not completed: ${error.message ?: "Unknown provider error"}"
+                                val streamedIndex = streamedAssistantLineId?.let { id -> lines.indexOfFirst { it.id == id } } ?: -1
+                                if (streamedIndex >= 0) {
+                                    lines[streamedIndex] = lines[streamedIndex].copy(text = streamedAssistantText.toString() + "\\n\\n" + failureText)
+                                } else {
+                                    lines += ChatLine(nextId++, false, failureText)
+                                }
                                 persistConversationSnapshot()
                                 // A text-provider failure is a chat error, not an audio-service error.
                                 // The detailed request failure is already shown in this conversation.
@@ -884,6 +1018,14 @@ fun AssistantChatScreen(
                         AudioUiStateStore.thinkingFinished(
                             listeningAgain = AudioCaptureController.isActive
                         )
+                    }
+                    generationJob?.invokeOnCompletion { cause ->
+                        if (cause is CancellationException) {
+                            mainHandler.post {
+                                busy = false
+                                AudioUiStateStore.thinkingFinished(listeningAgain = AudioCaptureController.isActive)
+                            }
+                        }
                     }
     }
 
@@ -1122,13 +1264,13 @@ fun AssistantChatScreen(
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DeadshotOrb(
                     state = when {
@@ -1138,12 +1280,27 @@ fun AssistantChatScreen(
                         busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
                         else -> "READY"
                     },
-                    compact = lines.isNotEmpty()
+                    compact = true
                 )
-                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("DEADSHOT", color = AiText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                    Text("PERSONAL AI · ${if (brainHealth.localModelReady) "LOCAL READY" else "CONNECTING"}", color = AiMuted, fontSize = 9.sp)
+                }
+                TextButton(onClick = {
+                    lines.clear()
+                    pendingApprovals.clear()
+                    draft = ""
+                    activeConversationId = UUID.randomUUID().toString()
+                    conversationLoaded = true
+                    historySaveStatus = ""
+                }) { Text("NEW CHAT") }
+                TextButton(onClick = { showMemory = true }) { Text("MEMORY") }
             }
-            Text(providerStatus, color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
+            Text(
+                providerStatus,
+                color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                fontSize = 9.sp
+            )
             if (!qwenRuntime.isModelLoaded) {
                 Text(
                     "Qwen engine: $qwenEngineStateName",
@@ -1168,26 +1325,93 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (lines.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("What can I help you with?", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Ask a question, plan a task, or talk to your local Master Brain.", color = AiMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
                 items(lines, key = { it.id }) { line ->
-                    Card(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
+                        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(0.90f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (line.isUser) Color(0xFF173B65) else AiPanel
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                                Text(
+                                    if (line.isUser) "YOU" else "DEADSHOT",
+                                    color = if (line.isUser) Color(0xFFB9D9FF) else AiAccent,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                MarkdownMessage(line.text)
+                                if (line.isUser) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val index = lines.indexOfFirst { it.id == line.id }
+                                            if (index >= 0) {
+                                                draft = line.text
+                                                while (lines.size > index) lines.removeAt(lines.lastIndex)
+                                                persistConversationSnapshot()
+                                            }
+                                        }) { Text("EDIT") }
+                                    }
+                                } else {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("DEADSHOT response", line.text))
+                                        }) { Text("COPY") }
+                                        TextButton(onClick = {
+                                            val userIndex = lines.indexOfLast { it.isUser && it.id < line.id }
+                                            if (userIndex >= 0 && !busy) {
+                                                val originalPrompt = lines[userIndex].text
+                                                while (lines.size > userIndex) lines.removeAt(lines.lastIndex)
+                                                persistConversationSnapshot()
+                                                submitPrompt(originalPrompt)
+                                            }
+                                        }, enabled = !busy) { Text("REGENERATE") }
+                                        TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
+                if (busy) item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AiPanel),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LinearProgressIndicator(Modifier.weight(1f))
+                            Text("Thinking…", color = AiMuted, fontSize = 11.sp)
+                        }
+                    }
+                }
                 items(pendingApprovals, key = { it.id }) { approval ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1286,23 +1510,39 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { showPrivacyControls = !showPrivacyControls }) {
+                    Text(if (showPrivacyControls) "HIDE PRIVACY OPTIONS" else "PRIVACY & MEMORY")
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
+            if (showPrivacyControls) {
+                Column(
+                    Modifier.fillMaxWidth().background(AiPanel, RoundedCornerShape(14.dp)).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = publicPrompt, onCheckedChange = {
+                            publicPrompt = it
+                            if (it) localOnlyPrompt = false
+                        })
+                        Text("Public / non-sensitive prompt", color = AiMuted, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = localOnlyPrompt, onCheckedChange = {
+                            localOnlyPrompt = it
+                            if (it) publicPrompt = false
+                        })
+                        Text("Keep this request on this device only", color = AiMuted, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
+                        Text("Save this exchange to encrypted memory", color = AiMuted, fontSize = 11.sp)
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -1311,9 +1551,11 @@ fun AssistantChatScreen(
                     modifier = Modifier.weight(1f),
                     enabled = !busy,
                     placeholder = { Text("Message DEADSHOT…") },
-                    minLines = 2,
+                    minLines = 1,
                     maxLines = 5,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    shape = RoundedCornerShape(22.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (!busy) submitPrompt() })
                 )
                 OutlinedButton(
                     onClick = {
@@ -1341,9 +1583,12 @@ fun AssistantChatScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+                enabled = busy || draft.isNotBlank(),
+                onClick = {
+                    if (busy) generationJob?.cancel(CancellationException("Stopped by owner."))
+                    else submitPrompt()
+                }
+            ) { Text(if (busy) "STOP GENERATION" else "SEND MESSAGE") }
             if (!connected) {
                 Text(
                     "No AI provider is ready yet. You can type a message; DEADSHOT will show the exact setup/request error when you send it.",
@@ -2017,6 +2262,23 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                         "Qwen text Master Brain is active. Android Native Screen Reader uses OCR + Accessibility separately.",
                         color = Color(0xFF8ED6B1), fontSize = 10.sp
                     )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            operationMessage = "Running a real local-only Qwen inference self-test…"
+                            scope.launch {
+                                val result = runtime.testLocalMasterBrain()
+                                operationMessage = result.fold(
+                                    onSuccess = { "QWEN LOCAL INFERENCE PASSED · ${it.take(100)}" },
+                                    onFailure = { "QWEN LOCAL INFERENCE FAILED · ${it.message ?: "Native model inference failed."}" }
+                                )
+                                busy = false
+                                refresh++
+                            }
+                        }
+                    ) { Text(if (busy) "TESTING QWEN…" else "TEST QWEN INFERENCE") }
                 }
             }
         }

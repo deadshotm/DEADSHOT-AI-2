@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <vector>
 #include <exception>
+#include <mutex>
 #include <string>
 #include <unistd.h>
 #include <sampling.h>
@@ -42,11 +43,48 @@ static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
 
+static std::mutex g_diagnostic_mutex;
+static std::string g_last_native_diagnostic;
+static constexpr size_t MAX_NATIVE_DIAGNOSTIC_CHARS = 8192;
+
+static void deadshot_native_log_callback(enum ggml_log_level level, const char * text, void * user_data) {
+    aichat_android_log_callback(level, text, user_data);
+    // ggml_log_level is ordered NONE, DEBUG, INFO, WARN, ERROR, CONT.
+    // ERROR is numerically greater than WARN, so a simple greater-than-WARN
+    // filter accidentally discarded the loader failures we need.
+    if (text == nullptr ||
+        (level != GGML_LOG_LEVEL_WARN &&
+         level != GGML_LOG_LEVEL_ERROR &&
+         level != GGML_LOG_LEVEL_CONT)) return;
+    std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+    g_last_native_diagnostic.append(text);
+    if (g_last_native_diagnostic.size() > MAX_NATIVE_DIAGNOSTIC_CHARS) {
+        g_last_native_diagnostic.erase(0, g_last_native_diagnostic.size() - MAX_NATIVE_DIAGNOSTIC_CHARS);
+    }
+}
+
+static void clear_native_diagnostic() {
+    std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+    g_last_native_diagnostic.clear();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_nativeDiagnostics(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+    return env->NewStringUTF(g_last_native_diagnostic.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_deadshot_ai_core_providers_LlamaNativeDiagnostics_getLastNativeLog(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+    return env->NewStringUTF(g_last_native_diagnostic.c_str());
+}
+
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
     // Set llama log handler to Android
-    llama_log_set(aichat_android_log_callback, nullptr);
+    llama_log_set(deadshot_native_log_callback, nullptr);
 
     // Loading all CPU backend variants
     const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
@@ -62,7 +100,9 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+    clear_native_diagnostic();
     llama_model_params model_params = llama_model_default_params();
+    model_params.n_gpu_layers = 0; // This APK is deliberately CPU-only.
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
     model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
@@ -71,9 +111,25 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstr
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
     LOGd("%s: Loading model from: \n%s\n", __func__, model_path);
 
-    auto *model = llama_model_load_from_file(model_path, model_params);
+    llama_model * model = nullptr;
+    try {
+        model = llama_model_load_from_file(model_path, model_params);
+    } catch (const std::exception & error) {
+        LOGe("llama_model_load_from_file threw: %s", error.what());
+        std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+        g_last_native_diagnostic.append("\nNative exception: ");
+        g_last_native_diagnostic.append(error.what());
+    } catch (...) {
+        LOGe("llama_model_load_from_file threw an unknown native exception");
+        std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+        g_last_native_diagnostic.append("\nNative exception: unknown");
+    }
     env->ReleaseStringUTFChars(jmodel_path, model_path);
     if (!model) {
+        std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+        if (g_last_native_diagnostic.empty()) {
+            g_last_native_diagnostic = "llama.cpp returned a null model pointer without a warning/error log. Check file access, supported architecture, mmap and native memory pressure.";
+        }
         return 1;
     }
     g_model = model;

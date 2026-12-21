@@ -76,4 +76,14 @@ interface ModelProvider {
     val isReady: Boolean get() = true
 
     suspend fun generate(request: ModelRequest): Result<ModelResponse>
+
+    /** Emits response chunks as they arrive. Providers without native streaming use a one-shot fallback. */
+    suspend fun generateStreaming(
+        request: ModelRequest,
+        onChunk: suspend (String) -> Unit
+    ): Result<ModelResponse> {
+        val result = generate(request)
+        result.getOrNull()?.text?.takeIf { it.isNotEmpty() }?.let { onChunk(it) }
+        return result
+    }
 }

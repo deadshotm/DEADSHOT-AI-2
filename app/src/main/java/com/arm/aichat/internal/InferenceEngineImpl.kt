@@ -85,6 +85,9 @@ internal class InferenceEngineImpl private constructor(
     private external fun load(modelPath: String): Int
 
     @FastNative
+    private external fun nativeDiagnostics(): String
+
+    @FastNative
     private external fun prepare(): Int
 
     @FastNative
@@ -173,7 +176,7 @@ internal class InferenceEngineImpl private constructor(
                     if (result != 0) {
                         throw IOException(
                             when (result) {
-                                1 -> "llama.cpp could not load the verified GGUF model. Check the native model-loader log for architecture, quantization or memory details."
+                                1 -> "llama.cpp could not load the verified GGUF model. Native diagnostic: " + nativeDiagnostics().takeLast(3_000).ifBlank { "No native warning/error was captured; inspect Android logcat for ai-chat." }
                                 2 -> "llama.cpp rejected the GGUF while parsing native model metadata."
                                 else -> "llama.cpp model loading failed with native code $result."
                             }
