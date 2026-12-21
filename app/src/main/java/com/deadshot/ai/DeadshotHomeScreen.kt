@@ -221,7 +221,8 @@ fun DeadshotHomeScreen(
     }
     val activeMode = if (online) "INTERNET OK" else "NO INTERNET"
     val brainModelStatus = when {
-        health.localModelReady -> "Qwen 3.5-2B · READY"
+        health.localModelReady -> "QWEN MASTER BRAIN READY"
+        health.optionalOnlineModelReady -> "GEMINI KEY SAVED · CLOUD TEST REQUIRED"
         bootstrap.startsWith("BLOCKED") -> "OFFLINE CORE · SETUP BLOCKED"
         bootstrap == "CANCELLED" -> "OFFLINE CORE · SETUP PAUSED"
         else -> "OFFLINE CORE · PREPARING AUTOMATICALLY"
