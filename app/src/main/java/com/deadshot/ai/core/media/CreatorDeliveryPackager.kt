@@ -81,7 +81,7 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
                         }
                     }
                     val copiedHash = digest?.digest()?.joinToString("") { "%02x".format(it) }
-                    require(expectedSha256 == null || copiedHash.equals(expectedSha256, ignoreCase = true)) {
+                    require(expectedSha256 == null || copiedHash?.equals(expectedSha256, ignoreCase = true) == true) {
                         "A video changed while it was being packaged; delivery was aborted."
                     }
                     zip.closeEntry(); names += entryName
