@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -129,6 +136,77 @@ private data class ChatLine(
     /** Device observations stay visible in this session but are never replayed to a model. */
     val includeInModelContext: Boolean = true
 )
+
+@Composable
+private fun MarkdownMessage(content: String) {
+    val codeFence = Regex("(?s)\\x60{3}([A-Za-z0-9_+#.-]*)\\s*\\n(.*?)\\x60{3}")
+    var cursor = 0
+    val matches = codeFence.findAll(content).toList()
+    if (matches.isEmpty()) {
+        Text(inlineMarkdown(content), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        matches.forEach { match ->
+            if (match.range.first > cursor) {
+                Text(inlineMarkdown(content.substring(cursor, match.range.first).trimEnd()), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+            val language = match.groupValues[1].ifBlank { "code" }
+            val source = match.groupValues[2].trimEnd()
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xFF090D14), RoundedCornerShape(12.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(language.uppercase(Locale.ROOT), color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    highlightCode(source),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    color = Color(0xFFE5EAF2),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            cursor = match.range.last + 1
+        }
+        if (cursor < content.length) {
+            Text(inlineMarkdown(content.substring(cursor).trimStart()), color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
+private fun inlineMarkdown(source: String): AnnotatedString = buildAnnotatedString {
+    val pattern = Regex("\\x60([^\\x60]+)\\x60|\\*\\*([^*]+)\\*\\*")
+    var cursor = 0
+    pattern.findAll(source).forEach { match ->
+        append(source.substring(cursor, match.range.first))
+        if (match.groupValues[1].isNotEmpty()) {
+            withStyle(SpanStyle(color = Color(0xFF9FD6FF), fontFamily = FontFamily.Monospace)) { append(match.groupValues[1]) }
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = AiText)) { append(match.groupValues[2]) }
+        }
+        cursor = match.range.last + 1
+    }
+    append(source.substring(cursor))
+}
+
+private fun highlightCode(source: String): AnnotatedString = buildAnnotatedString {
+    val token = Regex("(?m)//.*$|#.*$|\\\"(?:\\\\.|[^\\\"])*\\\"|'(?:\\\\.|[^'\\\\])*'|\\b(?:fun|val|var|class|object|interface|return|if|else|when|for|while|suspend|private|public|override|import|package|const|true|false|null|def|async|await|from|as|try|catch|throw|new|final|static|void|int|String)\\b|\\b\\d+(?:\\.\\d+)?\\b")
+    var cursor = 0
+    token.findAll(source).forEach { match ->
+        append(source.substring(cursor, match.range.first))
+        val value = match.value
+        val color = when {
+            value.startsWith("//") || value.startsWith("#") -> Color(0xFF7F9B86)
+            value.startsWith("\\\"") || value.startsWith("'") -> Color(0xFFD7A879)
+            value.firstOrNull()?.isDigit() == true -> Color(0xFFB9A2F5)
+            else -> Color(0xFF82CFFF)
+        }
+        withStyle(SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(value) }
+        cursor = match.range.last + 1
+    }
+    append(source.substring(cursor))
+}
 
 @Composable
 fun AssistantChatScreen(
@@ -1250,7 +1328,7 @@ fun AssistantChatScreen(
                                     letterSpacing = 0.7.sp
                                 )
                                 Spacer(Modifier.height(5.dp))
-                                Text(line.text, color = AiText, fontSize = 14.sp, lineHeight = 20.sp)
+                                MarkdownMessage(line.text)
                                 if (!line.isUser) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = {
