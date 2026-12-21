@@ -744,6 +744,98 @@ fun CreatorTimelinePreviewScreen(
         }
     }
 
+    fun generateShortsAndThumbnails() {
+        val selected = project ?: return
+        if (finalFile?.isFile != true) { errorMessage = "Render and independently verify the long-form documentary first."; return }
+        if (busy) return
+        busy = true
+        errorMessage = ""
+        stage = "Preparing three vertical Shorts and five thumbnail options…"
+        progress = 0f
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            val activeContext = currentCoroutineContext()
+            val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+            try {
+                val outputDirectory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+                if (!outputDirectory.exists() && !outputDirectory.mkdirs()) throw IllegalStateException("Could not create the private delivery-assets directory.")
+                val allAudioTracks = withContext(Dispatchers.IO) {
+                    narrationTracks + CreatorTimelineAudioTrackResolver.resolve(selected, assetLibrary).map { it.track }
+                }
+                val generated = withContext(Dispatchers.IO) {
+                    CreatorShortsThumbnailAutomation().generate(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = allAudioTracks,
+                        evidence = evidenceRecords,
+                        outputDirectory = outputDirectory,
+                        assetFrameProvider = frameProvider,
+                        shortCount = 3,
+                        thumbnailCount = 5,
+                        checkActive = { activeContext.ensureActive() },
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
+                        }
+                    )
+                }
+                shortFiles = generated.shortVideos
+                thumbnailFiles = generated.thumbnails
+                metadataFile = generated.metadataText
+                deliveryZip = null
+                stage = "Generated exactly three Shorts, five thumbnail options and metadata/references TXT."
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Shorts/thumbnail generation cancelled. Completed files have been preserved."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Shorts/thumbnail generation failed."
+                stage = "Delivery asset generation blocked or failed."
+            } finally {
+                frameProvider.close()
+                busy = false
+            }
+        }
+    }
+
+    fun buildDeliveryZip() {
+        val documentary = finalFile?.takeIf { it.isFile } ?: return
+        val shorts = shortFiles.filter { it.isFile && it.length() > 0L }
+        val thumbnails = thumbnailFiles.filter { it.isFile && it.length() > 0L }
+        val metadata = metadataFile?.takeIf { it.isFile && it.length() > 0L }
+        if (shorts.size != 3 || thumbnails.size !in setOf(3, 5) || metadata == null) {
+            errorMessage = "Delivery ZIP requires the final documentary, exactly three Shorts, one metadata TXT and three or five thumbnails."
+            return
+        }
+        if (busy) return
+        busy = true
+        errorMessage = ""
+        stage = "Building and verifying the exact delivery ZIP…"
+        renderJob = scope.launch {
+            try {
+                val directory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+                val result = CreatorDeliveryPackager().packageDelivery(
+                    CreatorDeliveryInput(documentary, shorts, metadata, thumbnails),
+                    File(directory, "final-delivery.zip")
+                )
+                deliveryZip = result.archive
+                stage = "Verified delivery ZIP · ${result.entryNames.size} files · SHA-256 ${result.archiveSha256.take(16)}…"
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Delivery ZIP creation cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Delivery ZIP verification failed."
+                stage = "Delivery packaging blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+
     androidx.compose.runtime.DisposableEffect(videoView) {
         onDispose {
             renderJob?.cancel()
