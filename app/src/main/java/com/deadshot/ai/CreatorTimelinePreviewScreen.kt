@@ -72,6 +72,15 @@ import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
+import com.deadshot.ai.core.workflow.sha256
+import com.deadshot.ai.core.workflow.CreatorYouTubeUploadWorker
+import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1053,6 +1062,10 @@ fun CreatorTimelinePreviewScreen(
                 warning = false
             )
         }
+
+        finalFile?.takeIf { it.isFile }?.let { file ->
+            CreatorYouTubePublishPanel(projectValue, evidenceRecords, file)
+        }
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
             body = if (finalFile?.isFile == true) {
@@ -1086,4 +1099,126 @@ private fun StatusPanel(title: String, body: String, warning: Boolean) {
 @Composable
 private fun TextButtonCompat(onClick: () -> Unit, label: String) {
     OutlinedButton(onClick = onClick) { Text(label) }
+}
+
+@Composable
+private fun CreatorYouTubePublishPanel(
+    project: CreatorTimelineProject,
+    evidence: List<CreatorResearchEvidence>,
+    videoFile: File
+) {
+    val context = LocalContext.current
+    val store = remember(context) {
+        CreatorYouTubePublishJobStore(
+            File(context.filesDir, "creator-projects"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+    }
+    val draft = remember(project.id, videoFile.absolutePath, evidence.size) {
+        CreatorYouTubeMetadataDraftFactory.create(
+            project = project,
+            evidence = evidence,
+            language = "en",
+            categoryId = "27",
+            madeForKids = false
+        )
+    }
+    var title by remember(project.id, videoFile.absolutePath) { mutableStateOf(draft.title) }
+    var description by remember(project.id, videoFile.absolutePath) { mutableStateOf(draft.description) }
+    var madeForKids by remember(project.id, videoFile.absolutePath) { mutableStateOf(false) }
+    var ownerApproved by remember(project.id, videoFile.absolutePath) { mutableStateOf(false) }
+    var status by remember(project.id, videoFile.absolutePath) { mutableStateOf("Review the exact metadata and approve a PRIVATE upload.") }
+    var error by remember(project.id, videoFile.absolutePath) { mutableStateOf("") }
+
+    StatusPanel(
+        title = "YOUTUBE PRIVATE UPLOAD · OWNER APPROVAL",
+        body = "This queues the exact final MP4 and reviewed metadata for a PRIVATE upload. Public release, scheduling and visibility changes are not automatic.",
+        warning = false
+    )
+    OutlinedTextField(
+        value = title,
+        onValueChange = { title = it; ownerApproved = false },
+        label = { Text("YouTube title · max 100 characters") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedTextField(
+        value = description,
+        onValueChange = { description = it; ownerApproved = false },
+        label = { Text("YouTube description · references and chapters included") },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 5
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = madeForKids, onCheckedChange = { madeForKids = it; ownerApproved = false })
+        Text("This video is made for kids", color = PreviewText, fontSize = 11.sp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = ownerApproved, onCheckedChange = { ownerApproved = it })
+        Text("I reviewed this exact MP4 and metadata and approve uploading it as PRIVATE.", color = PreviewText, fontSize = 11.sp)
+    }
+    Button(
+        onClick = {
+            error = ""
+            try {
+                require(ownerApproved) { "Explicit owner approval is required before upload." }
+                require(videoFile.isFile && videoFile.canRead() && videoFile.length() > 0L) {
+                    "The final MP4 is missing or unreadable."
+                }
+                val metadata = draft.copy(
+                    title = title.trim(),
+                    description = description.trim(),
+                    madeForKids = madeForKids
+                )
+                val validation = metadata.validate()
+                require(validation.isEmpty()) { validation.joinToString(" ") }
+                val videoHash = creatorPublishFileSha256(videoFile)
+                val metadataHash = metadata.sha256()
+                val jobId = "yt-" + UUID.randomUUID().toString()
+                store.saveDraft(
+                    CreatorYouTubePublishJob(
+                        id = jobId,
+                        projectId = project.id,
+                        videoPath = videoFile.canonicalPath,
+                        videoSha256 = videoHash,
+                        metadata = metadata,
+                        metadataSha256 = metadataHash,
+                        visibility = CreatorYouTubeVisibility.PRIVATE
+                    )
+                )
+                store.approve(
+                    jobId,
+                    CreatorYouTubePublishApproval(
+                        videoSha256 = videoHash,
+                        metadataSha256 = metadataHash,
+                        visibility = CreatorYouTubeVisibility.PRIVATE,
+                        approvedAtEpochMillis = System.currentTimeMillis(),
+                        ownerConfirmed = true
+                    )
+                )
+                CreatorYouTubeUploadWorker.enqueue(context, jobId)
+                ownerApproved = false
+                status = "PRIVATE upload queued. WorkManager will resume it after process death or network recovery. Job: $jobId"
+            } catch (failure: Exception) {
+                error = failure.message ?: "Could not queue the approved YouTube upload."
+            }
+        },
+        enabled = ownerApproved,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+    ) { Text("APPROVE & QUEUE PRIVATE YOUTUBE UPLOAD") }
+    Text(status, color = PreviewMuted, fontSize = 10.sp)
+    if (error.isNotBlank()) StatusPanel(title = "UPLOAD NOT QUEUED", body = error, warning = true)
+}
+
+private fun creatorPublishFileSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
