@@ -1,6 +1,6 @@
 # Creator Media Engine — implementation status
 
-Reviewed: 2026-12-20
+Reviewed: 2026-12-21
 
 This status describes the implementation present in the Creator Media Engine feature branch. It does not imply that the latest branch has passed CI or that hardware behavior has been verified on the target handset.
 
@@ -34,5 +34,5 @@ This status describes the implementation present in the Creator Media Engine fea
 - Procedural animation is real rendered motion, but it is not generative video footage. External footage/images need the trusted asset provider.
 - Chart/map treatments remain placeholders until structured verified data is attached.
 - Audio inputs currently require 16-bit PCM WAV files. The full cinematic soundtrack and automated SFX/music sourcing are not implemented. Peak mastering is sample-peak normalization only; integrated LUFS measurement and true-peak oversampling are not yet available.
-- The YouTube Data API adapter, Google Identity Android OAuth connection control, runtime channel-manager binding and encrypted publishing-job journal are implemented in the feature branch. The interactive channel dashboard, WorkManager orchestration, resumable upload-session recovery and real-account/device acceptance remain incomplete; see `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
+- The YouTube Data API adapter, Google Identity Android OAuth connection control, runtime channel-manager binding and encrypted publishing-job journal are implemented. A dedicated chunked resumable upload coordinator now persists the server session URL and acknowledged byte offset and is wired into `DeadshotRuntime`; the publishing UI/orchestrator still needs to invoke it. The interactive channel dashboard, WorkManager orchestration and real-account/device acceptance remain incomplete; see `YOUTUBE_AUTONOMOUS_PUBLISHING.md`.
 - No claim is made that the latest PR has passed CI or that the target-device APK has been accepted.
