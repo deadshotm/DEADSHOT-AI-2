@@ -81,7 +81,7 @@ class GeminiInteractionsProvider(
                         JSONObject(body).optJSONObject("error")?.optString("message")
                     }.getOrNull().orEmpty()
                     throw IllegalStateException(
-                        if (message.isNotBlank()) "Gemini API error (HTTP $status): \${message.take(500)}"
+                        if (message.isNotBlank()) "Gemini API error (HTTP $status): ${message.take(500)}"
                         else "Gemini streaming request failed with HTTP $status. Check model access, API key, free-tier quota and network."
                     )
                 }
