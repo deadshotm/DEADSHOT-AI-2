@@ -7,7 +7,7 @@ import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
-import com.deadshot.ai.core.media.CreatorPcmPeakMaster
+import com.deadshot.ai.core.media.CreatorPcmLoudnessMaster
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
@@ -21,7 +21,7 @@ import java.security.MessageDigest
  * Music/ambience/SFX are sourced only from timeline clips and the trusted asset registry.
  * Every external stem must be a SHA-256 verified WAV with explicit commercial licence evidence.
  * The mixer applies conservative role gains, timeline fades and narration-aware music ducking.
- * This is peak mastering, not LUFS/true-peak mastering; listening QC remains required.
+ * Mastering applies BS.1770 K-weighted integrated loudness targeting and 4x true-peak constrained static gain; listening QC remains required.
  */
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
