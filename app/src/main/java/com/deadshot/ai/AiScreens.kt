@@ -1125,47 +1125,34 @@ fun AssistantChatScreen(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                DeadshotOrb(
-                    state = when {
-                        sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
-                        isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
-                        isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
-                        busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
-                        else -> "READY"
-                    },
-                    compact = lines.isNotEmpty()
-                )
-                Text("DEADSHOT", color = AiText, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                Text("PERSONAL AI SYSTEM", color = AiMuted, fontSize = 9.sp, letterSpacing = 2.sp)
-            }
-            Text(providerStatus, color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
-            if (!qwenRuntime.isModelLoaded) {
-                Text(
-                    "Qwen engine: $qwenEngineStateName",
-                    color = if (qwenEngineError != null) Color(0xFFFFC66D) else AiMuted,
-                    fontSize = 10.sp
-                )
-                if (qwenEngineError != null) {
-                    Text(
-                        "Local engine diagnostic: $qwenEngineError",
-                        color = Color(0xFFFFC66D),
-                        fontSize = 9.sp,
-                        lineHeight = 13.sp
+            if (lines.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    DeadshotOrb(
+                        state = when {
+                            sharedAudioState.mode == AudioUiMode.ERROR -> "ERROR"
+                            isListening || sharedAudioState.mode == AudioUiMode.LISTENING -> "LISTENING"
+                            isSpeaking || sharedAudioState.mode == AudioUiMode.SPEAKING -> "SPEAKING"
+                            busy || sharedAudioState.mode == AudioUiMode.THINKING -> "THINKING"
+                            else -> "READY"
+                        },
+                        compact = true
                     )
+                    Text("How can I help?", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(providerStatus, color = if (brainHealth.localModelReady) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 9.sp)
                 }
             }
             if (!connected) {
-                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No AI model is ready yet", color = AiText, fontWeight = FontWeight.SemiBold)
-                        Text("The app is verifying and installing the Qwen3.5-2B bundle included in this APK. No separate internet download is needed. If setup is blocked, open Security and retry the offline install.", color = AiMuted, fontSize = 12.sp)
-                        Button(onClick = onSetup) { Text("OPEN SECURITY SETTINGS") }
-                    }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Qwen is not ready", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                    TextButton(onClick = onSetup) { Text("FIX", fontSize = 10.sp) }
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1286,23 +1273,14 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = publicPrompt, onCheckedChange = {
-                    publicPrompt = it
-                    if (it) localOnlyPrompt = false
-                })
-                Text("This message contains no personal/private information", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = localOnlyPrompt, onCheckedChange = {
-                    localOnlyPrompt = it
-                    if (it) publicPrompt = false
-                })
-                Text("Sensitive: keep this request on this device only", color = AiMuted, fontSize = 11.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
-                Text("Remember this exchange locally (encrypted)", color = AiMuted, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = {
+                    publicPrompt = !publicPrompt
+                    if (publicPrompt) localOnlyPrompt = false
+                }) { Text(if (publicPrompt) "PUBLIC" else "PRIVACY OPTIONS", fontSize = 9.sp) }
+                TextButton(onClick = { rememberExchange = !rememberExchange }) {
+                    Text(if (rememberExchange) "MEMORY ON" else "MEMORY OFF", fontSize = 9.sp)
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -1311,8 +1289,8 @@ fun AssistantChatScreen(
                     modifier = Modifier.weight(1f),
                     enabled = !busy,
                     placeholder = { Text("Message DEADSHOT…") },
-                    minLines = 2,
-                    maxLines = 5,
+                    minLines = 1,
+                    maxLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 )
                 OutlinedButton(
@@ -1344,32 +1322,13 @@ fun AssistantChatScreen(
                 enabled = !busy && draft.isNotBlank(),
                 onClick = { submitPrompt() }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
-            if (!connected) {
-                Text(
-                    "No AI provider is ready yet. You can type a message; DEADSHOT will show the exact setup/request error when you send it.",
-                    color = Color(0xFFFFC66D),
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp
-                )
-            }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
             if (historySaveStatus.isNotBlank()) {
                 Text(historySaveStatus, color = if (historySaveStatus.contains("failed", true)) Color(0xFFFFC66D) else AiMuted, fontSize = 9.sp)
             }
-            Text(
-                "If the offline Whisper Tiny pack is downloaded, MIC uses local Bengali/English ASR. Android speech-service fallback is off by default and requires the checkbox above; that service may use internet and may ignore Android's offline preference. Native Bengali TTS adapters are still under validation. Media understanding is not enabled in this build.",
-                color = AiMuted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp
-            )
-            Text(
-                "Ready: ${if (brainHealth.localModelReady) "Qwen3.5-2B on-device" else if (brainHealth.optionalOnlineModelReady) "optional online provider" else "no model loaded"}. " +
-                    "Confidential requests are local-only. Memory is opt-in, encrypted, and keyword-retrieved.",
-                color = AiMuted,
-                fontSize = 10.sp
-            )
+
         }
     }
 }
