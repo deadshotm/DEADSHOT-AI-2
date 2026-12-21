@@ -200,10 +200,11 @@ fun AssistantChatScreen(
     }
 
     LaunchedEffect(initialConversationId) {
+        lines.clear()
+        nextId = 0
         val id = initialConversationId ?: return@LaunchedEffect
         val saved = withContext(Dispatchers.IO) { chatHistoryStore.get(id) }
         if (saved != null) {
-            lines.clear()
             saved.messages.forEach { message ->
                 lines += ChatLine(
                     id = nextId++,
