@@ -147,6 +147,8 @@ fun AssistantChatScreen(
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val qwenEngineState by qwenRuntime.state.collectAsState()
     val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
+    val qwenEngineError = (qwenEngineState as? com.arm.aichat.InferenceEngine.State.Error)
+        ?.exception?.message?.take(420)
     val lines = remember { mutableStateListOf<ChatLine>() }
     val memoryItems = remember { mutableStateListOf<MemoryEntry>() }
     val pendingApprovals = remember { mutableStateListOf<PendingSkillApproval>() }
@@ -874,7 +876,8 @@ fun AssistantChatScreen(
                             onFailure = { error ->
                                 lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
                                 persistConversationSnapshot()
-                                AudioUiStateStore.error("The Master Brain could not complete the request.")
+                                // A text-provider failure is a chat error, not an audio-service error.
+                                // The detailed request failure is already shown in this conversation.
                             }
                         )
                         busy = false
@@ -996,8 +999,8 @@ fun AssistantChatScreen(
                         if (event.source == "voice") speakResponse(event.text)
                     }
                     is AudioUiEvent.Error -> {
-                        lines += ChatLine(nextId++, false, "Audio error: ${event.message}")
-                        voiceStatus = "Audio error. Check the message above."
+                        lines += ChatLine(nextId++, false, "Voice/audio issue: ${event.message}")
+                        voiceStatus = "Voice/audio issue: ${event.message}"
                     }
                 }
             }
@@ -1024,9 +1027,9 @@ fun AssistantChatScreen(
 
     val providerStatus = when {
         brainHealth.localModelReady && brainHealth.optionalOnlineModelReady ->
-            "QWEN 3.5-2B READY · GEMINI OPTIONAL"
+            "QWEN LOCAL READY · GEMINI KEY SAVED (NOT LIVE-TESTED)"
         brainHealth.localModelReady -> "QWEN 3.5-2B READY · OFFLINE"
-        brainHealth.optionalOnlineModelReady -> "OPTIONAL GEMINI READY · LOCAL MODEL NOT LOADED"
+        brainHealth.optionalOnlineModelReady -> "GEMINI KEY SAVED · LOCAL QWEN NOT LOADED"
         else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
     }
 
@@ -1142,7 +1145,19 @@ fun AssistantChatScreen(
             }
             Text(providerStatus, color = if (connected) Color(0xFF8ED6B1) else Color(0xFFFFC66D), fontSize = 10.sp)
             if (!qwenRuntime.isModelLoaded) {
-                Text("Qwen engine: $qwenEngineStateName", color = AiMuted, fontSize = 10.sp)
+                Text(
+                    "Qwen engine: $qwenEngineStateName",
+                    color = if (qwenEngineError != null) Color(0xFFFFC66D) else AiMuted,
+                    fontSize = 10.sp
+                )
+                if (qwenEngineError != null) {
+                    Text(
+                        "Local engine diagnostic: $qwenEngineError",
+                        color = Color(0xFFFFC66D),
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp
+                    )
+                }
             }
             if (!connected) {
                 Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
@@ -1294,7 +1309,7 @@ fun AssistantChatScreen(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f),
-                    enabled = connected && !busy,
+                    enabled = !busy,
                     placeholder = { Text("Message DEADSHOT…") },
                     minLines = 2,
                     maxLines = 5,
@@ -1326,9 +1341,17 @@ fun AssistantChatScreen(
             }
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = connected && !busy && draft.isNotBlank(),
+                enabled = !busy && draft.isNotBlank(),
                 onClick = { submitPrompt() }
             ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
+            if (!connected) {
+                Text(
+                    "No AI provider is ready yet. You can type a message; DEADSHOT will show the exact setup/request error when you send it.",
+                    color = Color(0xFFFFC66D),
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp
+                )
+            }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
@@ -1928,10 +1951,11 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                 Text(
                     when {
                         qwenLoaded -> "QWEN READY · OFFLINE"
-                        qwenInstalled -> "TEXT MODEL VERIFIED · READY TO LOAD"
+                        engineState is com.arm.aichat.InferenceEngine.State.Error -> "NATIVE ENGINE ERROR · MODEL FILE STILL VERIFIED"
+                        qwenInstalled -> "MODEL FILE VERIFIED · NOT LOADED"
                         else -> "NOT INSTALLED · BUNDLED APK ASSET"
                     },
-                    color = if (qwenLoaded) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
+                    color = if (qwenLoaded) Color(0xFF8ED6B1) else if (engineState is com.arm.aichat.InferenceEngine.State.Error) Color(0xFFFF8292) else Color(0xFFFFC66D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1954,7 +1978,22 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (qwenInstalled && selectedId == "qwen35") {
-                    Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB", color = AiMuted, fontSize = 10.sp)
+                    Text("Verified model file: " + (selectedFile?.length()?.div(1024L * 1024L) ?: 0L) + " MB · GGUF + SHA-256 verified", color = AiMuted, fontSize = 10.sp)
+                }
+                val nativeError = (engineState as? com.arm.aichat.InferenceEngine.State.Error)?.exception
+                if (nativeError != null) {
+                    Text(
+                        "NATIVE ENGINE DIAGNOSTIC: ${nativeError.message ?: nativeError.javaClass.simpleName}",
+                        color = Color(0xFFFF8292),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        "This is separate from model-file verification. Read the diagnostic before retrying; repeated installation will not repair a native runtime failure.",
+                        color = AiMuted,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp
+                    )
                 }
                 if (qwenInstalled && !qwenLoaded && selectedId == "qwen35") {
                     Button(
@@ -2054,7 +2093,13 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
         Text("This Full Offline APK includes the Qwen3.5-2B GGUF weights. First-run setup copies and verifies them in app-private storage without using mobile data. Keep at least 1 GiB of free storage.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         Text("CPU is the safe baseline. GPU acceleration stays disabled until validated on the Helio G88 / Mali-G52. Actual performance requires testing on the physical phone.", color = AiMuted, fontSize = 10.sp, lineHeight = 15.sp)
         if (operationMessage.isNotBlank()) Text(operationMessage, color = AiMuted, fontSize = 10.sp)
-        Text("Engine: $engineStateName", color = AiMuted, fontSize = 9.sp)
+        Text(
+            "Engine: $engineStateName" + (engineState as? com.arm.aichat.InferenceEngine.State.Error)
+                ?.exception?.message?.let { " · ${it.take(220)}" }.orEmpty(),
+            color = if (engineState is com.arm.aichat.InferenceEngine.State.Error) Color(0xFFFF8292) else AiMuted,
+            fontSize = 9.sp,
+            lineHeight = 13.sp
+        )
     }
 }
 
