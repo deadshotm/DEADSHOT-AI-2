@@ -403,6 +403,10 @@ fun CreatorTimelinePreviewScreen(
             errorMessage = "Choose an existing visual clip ID from this saved timeline."
             return
         }
+        if (clip.beatIds.size != 1) {
+            errorMessage = "Choose a visual clip that represents exactly one narration beat so its source claim can be linked without ambiguity."
+            return
+        }
         val sourceClaimId = dataVisualClaimId.trim()
         if (sourceClaimId !in trust.verifiedClaimIds ||
             evidenceRecords.none { it.claimId == sourceClaimId && it.status == CreatorClaimReviewStatus.VERIFIED }
@@ -467,11 +471,14 @@ fun CreatorTimelinePreviewScreen(
         // to this visual. The mapper also synchronizes all visual clips representing each beat.
         clip.beatIds.forEach { beatId ->
             val beat = updated.narrationBeats.singleOrNull { it.id == beatId }
-                ?: throw IllegalArgumentException("The selected visual refers to a missing narration beat.")
+            if (beat == null) {
+                errorMessage = "The selected visual refers to a missing narration beat."
+                return
+            }
             updated = CreatorTimelineClaimMapper.mapVerifiedClaims(
                 project = updated,
                 beatId = beatId,
-                claimIds = (beat.claimIds + sourceClaimId).distinct(),
+                claimIds = (beat.claimIds.filter { it in trust.verifiedClaimIds } + sourceClaimId).distinct(),
                 verifiedClaimIds = trust.verifiedClaimIds
             )
         }
