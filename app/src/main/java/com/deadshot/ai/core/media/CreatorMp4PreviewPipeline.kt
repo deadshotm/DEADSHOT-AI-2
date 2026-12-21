@@ -74,6 +74,7 @@ class CreatorMp4PreviewPipeline(
         audioTracks: List<CreatorAudioMixTrack>,
         destination: File,
         assetFrameProvider: CreatorTimelineAssetFrameProvider? = null,
+        maxOutputLongEdge: Int = PREVIEW_LONG_EDGE,
         onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null
     ): CreatorPreviewArtifact = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
@@ -102,9 +103,10 @@ class CreatorMp4PreviewPipeline(
             "Preview output cannot overwrite an audio source file."
         }
 
+        require(maxOutputLongEdge in 480..1_920) { "Preview long-edge limit must be between 480 and 1920 pixels." }
         val proxyScale = minOf(
             1.0,
-            PREVIEW_LONG_EDGE.toDouble() / maxOf(project.canvas.width, project.canvas.height)
+            maxOutputLongEdge.toDouble() / maxOf(project.canvas.width, project.canvas.height)
         )
         val previewWidth = evenDimension((project.canvas.width * proxyScale).roundToInt())
         val previewHeight = evenDimension((project.canvas.height * proxyScale).roundToInt())
