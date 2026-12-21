@@ -263,8 +263,8 @@ fun DeadshotHomeScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "INTERNET OK") HomeCyan else HomeViolet)
                     ) {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(7.dp).background(if (activeMode == "ONLINE") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
-                            Text(activeMode, color = if (activeMode == "ONLINE") Color(0xFF2CF2B0) else HomeMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(7.dp).background(if (activeMode == "INTERNET OK") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
+                            Text(activeMode, color = if (activeMode == "INTERNET OK") Color(0xFF2CF2B0) else HomeMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text("⌄", color = HomeCyan, fontSize = 13.sp)
                         }
                     }
