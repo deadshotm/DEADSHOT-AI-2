@@ -7,6 +7,8 @@ import java.security.MessageDigest
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 
+class CreatorYouTubeUploadSessionExpiredException(message: String) : IOException(message)
+
 sealed class CreatorYouTubeUploadServerState {
     data class Incomplete(val nextOffset: Long) : CreatorYouTubeUploadServerState()
     data class Complete(val videoId: String) : CreatorYouTubeUploadServerState()
@@ -124,6 +126,9 @@ class CreatorYouTubeResumableUploadEngine(
         } catch (cancelled: CancellationException) {
             runCatching { jobs.recordUploadInterruption(jobId, "Upload paused by owner or Android process cancellation.") }
             throw cancelled
+        } catch (expired: CreatorYouTubeUploadSessionExpiredException) {
+            runCatching { jobs.invalidateExpiredUploadSession(jobId, expired.message ?: "YouTube upload session expired.") }
+            throw expired
         } catch (error: Exception) {
             runCatching {
                 jobs.recordUploadInterruption(
