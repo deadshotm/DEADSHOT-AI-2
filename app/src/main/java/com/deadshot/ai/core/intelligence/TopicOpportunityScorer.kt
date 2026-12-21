@@ -95,6 +95,7 @@ object TopicOpportunityScorer {
         var weightedScore = 0.0
         var weightedConfidence = 0.0
         var effectiveWeight = 0.0
+        var baseWeight = 0.0
         TopicSignalDimension.values().forEach { dimension ->
             val signal = requireNotNull(byDimension[dimension])
             val ageDays = (nowEpochMillis - signal.observedAtEpochMillis).coerceAtLeast(0L)
@@ -104,10 +105,11 @@ object TopicOpportunityScorer {
             weightedScore += signal.score * weight
             weightedConfidence += signal.confidence * weight
             effectiveWeight += weight
+            baseWeight += dimension.weight
         }
 
         val score = weightedScore / effectiveWeight
-        val confidence = weightedConfidence / effectiveWeight
+        val confidence = weightedConfidence / baseWeight
         val band = when {
             confidence < MIN_CONFIDENCE_FOR_RANKING -> TopicOpportunityBand.INSUFFICIENT_EVIDENCE
             score >= HIGH_SCORE -> TopicOpportunityBand.HIGH
