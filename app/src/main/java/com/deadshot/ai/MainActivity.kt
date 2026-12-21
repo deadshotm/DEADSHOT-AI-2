@@ -117,6 +117,17 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             .putBoolean("wake_consent_prompted", true)
             .putBoolean("always_ready_voice_enabled", granted)
             .apply()
+        if (granted && runtime.localModel.isQwen35Loaded &&
+            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+        ) {
+            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                .onFailure {
+                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                        "Always-Ready voice could not start: " +
+                            (it.message ?: "Android rejected the microphone service.")
+                    )
+                }
+        }
         showWakeConsent = false
     }
 
@@ -170,7 +181,18 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             .putBoolean("wake_consent_prompted", true)
                             .putBoolean("always_ready_voice_enabled", true)
                             .apply()
-                        // The app-root bootstrap starts wake listening after Qwen is ready.
+                        // Never start microphone inference before Qwen has loaded.
+                        if (runtime.localModel.isQwen35Loaded &&
+                            !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+                        ) {
+                            runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                                .onFailure {
+                                    com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                                        "Always-Ready voice could not start: " +
+                                            (it.message ?: "Android rejected the microphone service.")
+                                    )
+                                }
+                        }
                         showWakeConsent = false
                     } else {
                         wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
