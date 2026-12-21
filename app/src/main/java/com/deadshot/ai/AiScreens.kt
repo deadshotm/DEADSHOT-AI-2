@@ -1556,6 +1556,69 @@ fun ConversationHistoryScreen(
             TextButton(onClick = { showProjects = true }, enabled = !showProjects) { Text("PROJECTS") }
         }
         if (!showProjects) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("ACTIVE", "ARCHIVED", "TRASH").forEach { filter ->
+                    TextButton(onClick = { conversationFilter = filter }, enabled = conversationFilter != filter) { Text(filter) }
+                }
+            }
+            OutlinedTextField(value = conversationSearch, onValueChange = { conversationSearch = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Search chats") }, singleLine = true)
+            val visibleChats = conversations.filter { item ->
+                when (conversationFilter) {
+                    "ARCHIVED" -> item.archived && item.deletedAtEpochMs == null
+                    "TRASH" -> item.deletedAtEpochMs != null
+                    else -> !item.archived && item.deletedAtEpochMs == null
+                } && (conversationSearch.isBlank() || item.title.contains(conversationSearch, true) ||
+                    item.messages.any { it.content.contains(conversationSearch, true) })
+            }
+            Text(visibleChats.size.toString() + " conversations · automatically saved", color = AiMuted, fontSize = 11.sp)
+            visibleChats.take(30).forEach { item ->
+                Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(item.title, color = AiText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        Text(item.messages.lastOrNull()?.content.orEmpty().take(180), color = AiMuted, fontSize = 10.sp, maxLines = 2)
+                        Text(item.messages.size.toString() + " messages · " +
+                            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(item.updatedAtEpochMs)),
+                            color = AiMuted, fontSize = 9.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            if (item.archived || item.deletedAtEpochMs != null) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatStore.restore(item.id) } }
+                                        status = if (result.getOrDefault(false)) "Conversation restored." else "Restore failed."
+                                        reload()
+                                    }
+                                }) { Text("RESTORE") }
+                            } else {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatStore.archive(item.id) } }
+                                        status = if (result.getOrDefault(false)) "Conversation archived." else "Archive failed."
+                                        reload()
+                                    }
+                                }) { Text("ARCHIVE") }
+                            }
+                            TextButton(onClick = { onOpenConversation(item.id) }, enabled = item.deletedAtEpochMs == null) { Text("OPEN") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatStore.delete(item.id) } }
+                                    status = if (result.getOrDefault(false)) "Conversation moved to trash." else "Delete failed."
+                                    reload()
+                                }
+                            }, enabled = item.deletedAtEpochMs == null) { Text("DELETE") }
+                            if (item.deletedAtEpochMs != null) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val result = runCatchingCancellable { withContext(Dispatchers.IO) { chatStore.permanentlyDelete(item.id) } }
+                                        status = if (result.getOrDefault(false)) "Conversation permanently deleted." else "Permanent delete failed."
+                                        reload()
+                                    }
+                                }) { Text("PERMANENT") }
+                            }
+                        }
+                    }
+                }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("ENCRYPTED MEMORY BACKUP", color = AiText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1645,7 +1708,7 @@ fun ConversationHistoryScreen(
         }
         if (loading) {
             Text("Loading saved history…", color = AiMuted, fontSize = 12.sp)
-        } else if (!showProjects && entries.isEmpty()) {
+        } else if (!showProjects && entries.isEmpty() && conversations.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("No saved conversations yet", color = AiText, fontWeight = FontWeight.SemiBold)
