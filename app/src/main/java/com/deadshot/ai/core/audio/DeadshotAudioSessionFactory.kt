@@ -357,6 +357,9 @@ class DeadshotAudioSessionFactory(
             modelConfig = wakeModel.config,
             keywordsFile = wakeModel.keywordsFile.absolutePath,
             onWakeWord = { phrase -> coordinator.onWakeWordDetected(phrase) },
+            onInferenceError = { error ->
+                AudioUiStateStore.error("Wake-word detector failed: ${error.message ?: error.javaClass.simpleName}")
+            },
         )
         coordinator = AudioIntelligenceCoordinator(
             wakeWordProcessor = wakeProcessor,
