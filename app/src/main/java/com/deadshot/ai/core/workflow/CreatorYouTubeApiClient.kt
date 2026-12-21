@@ -335,7 +335,7 @@ class CreatorYouTubeApiClient(
                 if (videoId.isBlank()) throw IOException("YouTube completed the transfer without returning a video ID.")
                 CreatorYouTubeUploadServerState.Complete(videoId)
             }
-            404, 410 -> throw IOException("YouTube resumable session expired; upload was stopped to avoid creating a duplicate video.")
+            404, 410 -> throw CreatorYouTubeUploadSessionExpiredException("YouTube resumable session expired; create a fresh session only after a new owner approval.")
             else -> throw IOException(apiError(connection).ifBlank { "YouTube upload failed with HTTP $code." })
         }
     }
