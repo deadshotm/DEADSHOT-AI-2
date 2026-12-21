@@ -73,8 +73,10 @@ class AndroidPlatformNarrationEngine(context: Context) {
                 throw IllegalStateException("Could not create the private narration output directory.")
             }
 
-            val generated = mutableListOf<CreatorNarrationChunk>()
-            textChunks.forEachIndexed { index, chunk ->
+            var generationCommitted = false
+            try {
+                val generated = mutableListOf<CreatorNarrationChunk>()
+                textChunks.forEachIndexed { index, chunk ->
                 val finalFile = File(outputDirectory, "narration-%03d.wav".format(Locale.ROOT, index + 1))
                 val temporary = File.createTempFile(".narration-", ".part", outputDirectory)
                 try {
@@ -95,10 +97,17 @@ class AndroidPlatformNarrationEngine(context: Context) {
             writeManifest(
                 manifest, projectId, locale.toLanguageTag(), voice, tts.defaultEngine, generated, normalizedChannelId
             )
-            CreatorNarrationResult(
-                projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
-                outputDirectory, manifest, generated, generated.sumOf { it.bytes }
-            )
+                val result = CreatorNarrationResult(
+                    projectId, locale.toLanguageTag(), voice.name, tts.defaultEngine,
+                    outputDirectory, manifest, generated, generated.sumOf { it.bytes }
+                )
+                generationCommitted = true
+                result
+            } finally {
+                // A cancelled or failed multi-chunk run must not leave partial narration
+                // that could later be mistaken for a complete, reusable voice track.
+                if (!generationCommitted) runCatching { outputDirectory.deleteRecursively() }
+            }
         } finally {
             withContext(Dispatchers.Main.immediate) {
                 runCatching { tts.stop() }
