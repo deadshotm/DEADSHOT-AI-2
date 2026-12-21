@@ -43,8 +43,12 @@ class EncryptedChatHistoryStore(
     @Synchronized
     fun upsert(conversation: ChatConversation): ChatConversation {
         validate(conversation)
+        val recordFile = fileFor(conversation.id)
         val existing = read(conversation.id)
-        if (existing == null && list(includeArchived = true, includeDeleted = true).size >= MAX_CONVERSATIONS) {
+        if (recordFile.isFile && existing == null) {
+            throw IOException("An existing conversation record could not be authenticated. Its data was preserved.")
+        }
+        if (existing == null && files().size >= MAX_CONVERSATIONS) {
             throw IOException("Conversation history is full. Archive or permanently delete older conversations.")
         }
         val now = System.currentTimeMillis()
