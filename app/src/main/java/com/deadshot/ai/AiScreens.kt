@@ -1123,8 +1123,8 @@ fun AssistantChatScreen(
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (lines.isEmpty()) {
                 Column(
