@@ -72,11 +72,12 @@ class CreatorSoundDesignerSkill(
             outputDirectory,
             if (hasLicensedStems) "soundtrack-master.wav" else "narration-master.wav"
         )
-        val mastering = CreatorPcmPeakMaster().normalizeToWav(
+        val mastering = CreatorPcmLoudnessMaster().masterToWav(
             source = result.output,
             destination = masteredOutput,
-            targetPeakDbfs = -1.0f,
-            maxGain = 4.0f
+            targetLufs = -14.0,
+            truePeakCeilingDbtp = -1.0,
+            maxGainDb = 12.0
         )
         val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
         require(analysis.clippedSampleCount == 0L) {
