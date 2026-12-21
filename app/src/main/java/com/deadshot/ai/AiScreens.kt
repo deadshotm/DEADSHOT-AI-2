@@ -528,6 +528,8 @@ fun AssistantChatScreen(
                                 ?.substringAfter("RESUME SAVED CREATOR WORKFLOW ")?.trim()?.takeIf { it.isNotBlank() }
                         var resumeProject: CreatorProjectRecord? = null
                         var resumeCheckpoint: com.deadshot.ai.core.workflow.WorkflowCheckpoint? = null
+                        var streamedAssistantLineId: Int? = null
+                        val streamedAssistantText = StringBuilder()
                         val result: Result<com.deadshot.ai.core.brain.ModelResponse> = runCatchingCancellable {
                             if (resumeProjectId != null) {
                                 val savedProject = withContext(Dispatchers.IO) { projectHistory.get(resumeProjectId) }
@@ -609,7 +611,20 @@ fun AssistantChatScreen(
                                     providerId = "saved-checkpoint"
                                 )
                             } else {
-                                brain.generate(ModelRequest(contextualPrompt, sensitivity)).getOrThrow()
+                                brain.generateStreaming(ModelRequest(contextualPrompt, sensitivity)) { chunk ->
+                                    withContext(Dispatchers.Main.immediate) {
+                                        streamedAssistantText.append(chunk)
+                                        var lineId = streamedAssistantLineId
+                                        if (lineId == null) {
+                                            lineId = nextId++
+                                            streamedAssistantLineId = lineId
+                                            lines += ChatLine(lineId, false, streamedAssistantText.toString())
+                                        } else {
+                                            val index = lines.indexOfFirst { it.id == lineId }
+                                            if (index >= 0) lines[index] = lines[index].copy(text = streamedAssistantText.toString())
+                                        }
+                                    }
+                                }.getOrThrow()
                             }
                         }
 
@@ -698,7 +713,12 @@ fun AssistantChatScreen(
                                     if (effectiveWorkflowPlan != null) "I have mapped the requested workflow."
                                     else "I completed the requested response."
                                 }
-                                lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                val streamedLineIndex = streamedAssistantLineId?.let { id -> lines.indexOfFirst { it.id == id } } ?: -1
+                                if (streamedLineIndex >= 0) {
+                                    lines[streamedLineIndex] = lines[streamedLineIndex].copy(text = assistantTextForMemory)
+                                } else {
+                                    lines += ChatLine(nextId++, false, assistantTextForMemory)
+                                }
                                 if (resumeCheckpoint == null) {
                                     parsedWorkflow.warning?.let { warning ->
                                         lines += ChatLine(nextId++, false, "WORKFLOW PLAN WARNING: $warning")
@@ -877,7 +897,13 @@ fun AssistantChatScreen(
                                 persistConversationSnapshot()
                             },
                             onFailure = { error ->
-                                lines += ChatLine(nextId++, false, "Request not completed: ${error.message ?: "Unknown provider error"}")
+                                val failureText = "Request not completed: ${error.message ?: "Unknown provider error"}"
+                                val streamedIndex = streamedAssistantLineId?.let { id -> lines.indexOfFirst { it.id == id } } ?: -1
+                                if (streamedIndex >= 0) {
+                                    lines[streamedIndex] = lines[streamedIndex].copy(text = streamedAssistantText.toString() + "\\n\\n" + failureText)
+                                } else {
+                                    lines += ChatLine(nextId++, false, failureText)
+                                }
                                 persistConversationSnapshot()
                                 // A text-provider failure is a chat error, not an audio-service error.
                                 // The detailed request failure is already shown in this conversation.
