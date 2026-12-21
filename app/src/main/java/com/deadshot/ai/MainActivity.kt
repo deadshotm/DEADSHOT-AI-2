@@ -792,19 +792,21 @@ private fun SecurityScreen(
     val providerStatus = when {
         health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL READY · GEMINI KEY SAVED"
         health.optionalOnlineModelReady -> "GEMINI KEY SAVED · LIVE TEST REQUIRED"
-        health.localModelReady -> "QWEN LOCAL READY · QWEN CLOUD NOT CONNECTED"
-        else -> "NO MODEL READY · CONFIGURE OR LOAD A MODEL"
+        health.localModelReady -> "QWEN LOCAL READY · GEMINI NOT CONFIGURED"
+        else -> "NO AI PROVIDER READY · CONFIGURE GEMINI OR LOAD QWEN"
     }
     val localModel = runtime.localModel
     val localEngineState by localModel.state.collectAsState()
+    val localEngineError = (localEngineState as? com.arm.aichat.InferenceEngine.State.Error)
+        ?.exception?.message
     val gb = 1024.0 * 1024.0 * 1024.0
     val modelStatus = when {
         localModel.isQwen35Loaded -> "QWEN 3.5 MASTER BRAIN READY · OFFLINE"
-        localModel.isQwen35Installed -> "QWEN MODEL VERIFIED · NOT IN RAM"
+        localEngineState is com.arm.aichat.InferenceEngine.State.Error -> "NATIVE ENGINE ERROR · OPEN DIAGNOSTICS"
+        localModel.isQwen35Installed -> "QWEN MODEL FILE VERIFIED · NOT LOADED"
         bootstrapStatus.startsWith("BLOCKED") -> "BUNDLED QWEN SETUP BLOCKED · SEE HOME STATUS"
         bootstrapStatus == "CANCELLED" -> "BUNDLED QWEN SETUP PAUSED"
         bootstrapStatus != "READY" -> "VERIFYING / INSTALLING BUNDLED QWEN"
-        localEngineState::class.simpleName == "Error" -> "LOCAL ENGINE ERROR"
         else -> "BUNDLED QWEN NOT INSTALLED · OFFLINE RETRY AVAILABLE"
     }
 
@@ -850,7 +852,11 @@ private fun SecurityScreen(
         SecurityStatusCard(
             "QWEN 3.5-2B MASTER BRAIN",
             modelStatus,
-            if (localModel.selectedModel != null) localModel.selectedModelDisplayName + ". Verify, load or unload the bundled local model here." else "The Full Offline APK includes Qwen3.5-2B. First-run setup installs and loads it without a network download; open here to retry if blocked.",
+            when {
+                localEngineError != null -> "Native engine diagnostic: ${localEngineError.take(240)}. Open Local Model Core for the full error and retry guidance."
+                localModel.selectedModel != null -> localModel.selectedModelDisplayName + ". The GGUF file can be verified even while the native engine has an error."
+                else -> "The Full Offline APK includes Qwen3.5-2B. First-run setup installs and loads it without a network download; open here to retry if blocked."
+            },
             onOfflineSettings
         )
 
