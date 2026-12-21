@@ -4,6 +4,10 @@ import android.content.Context
 import com.deadshot.ai.core.brain.DeadshotBrain
 import com.deadshot.ai.core.brain.KnowledgeAugmentingProvider
 import com.deadshot.ai.core.brain.ModelProvider
+import com.deadshot.ai.core.brain.ModelRequest
+import com.deadshot.ai.core.brain.ModelResponse
+import com.deadshot.ai.core.brain.DataSensitivity
+import com.deadshot.ai.core.brain.ProviderMode
 import com.deadshot.ai.core.brain.TaskOrchestrator
 import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
 import com.deadshot.ai.core.models.BundledModelAssets
@@ -113,12 +117,14 @@ class DeadshotRuntime(context: Context) {
     private val localModelProvider = KnowledgeAugmentingProvider(
         LocalLlamaProvider(localModel), localKnowledge
     )
+    /** Direct API adapter is retained so Security can run a real, non-sensitive connection test. */
+    private val geminiApiProvider = GeminiInteractionsProvider(
+        apiKey = configuration::readApiKey,
+        allowPersonalData = configuration::allowPersonalData,
+        modelId = configuration::modelId
+    )
     private val geminiProvider = KnowledgeAugmentingProvider(
-        GeminiInteractionsProvider(
-            apiKey = configuration::readApiKey,
-            allowPersonalData = configuration::allowPersonalData,
-            modelId = configuration::modelId
-        ),
+        geminiApiProvider,
         localKnowledge
     )
 
@@ -191,6 +197,19 @@ class DeadshotRuntime(context: Context) {
                 generate = { request -> brain.generate(request) }
             )
         )
+    }
+
+    /**
+     * Sends a short public-only request directly to Gemini. A saved API key is
+     * not treated as a live connection until this request succeeds.
+     */
+    suspend fun testGeminiConnection(): Result<String> {
+        val request = ModelRequest(
+            prompt = "Reply with exactly: DEADSHOT GEMINI CONNECTION OK.",
+            sensitivity = DataSensitivity.PUBLIC,
+            providerMode = ProviderMode.CLOUD_ONLY
+        )
+        return geminiApiProvider.generate(request).map { it.text }
     }
 
     fun configure(apiKeyInput: String, modelId: String, allowPersonalData: Boolean) {
