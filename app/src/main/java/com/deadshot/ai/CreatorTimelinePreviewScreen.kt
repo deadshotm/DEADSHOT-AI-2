@@ -1200,6 +1200,34 @@ fun CreatorTimelinePreviewScreen(
         finalFile?.takeIf { it.isFile }?.let { file ->
             projectValue?.let { project -> CreatorYouTubePublishPanel(project, evidenceRecords, file) }
         }
+        finalFile?.takeIf { it.isFile }?.let {
+            StatusPanel(
+                title = "SHORTS & THUMBNAILS · ${shortFiles.size}/3 SHORTS · ${thumbnailFiles.size} THUMBNAILS",
+                body = metadataFile?.let { "Metadata/references: ${it.name} · ${it.length() / 1024L} KiB" }
+                    ?: "Generate three vertical Shorts, three or five thumbnail options and the metadata/references TXT.",
+                warning = shortFiles.size != 3 || thumbnailFiles.size !in setOf(3, 5) || metadataFile?.isFile != true
+            )
+            Button(
+                onClick = ::generateShortsAndThumbnails,
+                enabled = !busy && projectValue != null && narrationTracks.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+            ) { Text(if (busy) "GENERATING DELIVERY ASSETS…" else "GENERATE 3 SHORTS + 5 THUMBNAILS") }
+            Button(
+                onClick = ::buildDeliveryZip,
+                enabled = !busy && shortFiles.count { it.isFile } == 3 &&
+                    thumbnailFiles.count { it.isFile } in setOf(3, 5) && metadataFile?.isFile == true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF286B52))
+            ) { Text("BUILD & VERIFY FINAL DELIVERY ZIP") }
+            deliveryZip?.takeIf { it.isFile }?.let { zip ->
+                StatusPanel(
+                    title = "FINAL DELIVERY ZIP VERIFIED",
+                    body = "${zip.name} · ${zip.length() / (1024L * 1024L)} MiB · final documentary + 3 Shorts + metadata TXT + ${thumbnailFiles.size} thumbnails.",
+                    warning = false
+                )
+            }
+        }
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
             body = if (finalFile?.isFile == true) {
@@ -1210,7 +1238,7 @@ fun CreatorTimelinePreviewScreen(
             warning = true
         )
         Text(
-            "Preview/export currently use verified narration WAV only. Visual footage needs a trusted asset decoder and cleared source IDs; material claims need host-verified evidence. This screen never invents those inputs.",
+            "Preview/export use verified narration and trusted asset IDs. MP3/AAC/FLAC sources are decoded to PCM WAV before mixing; factual claims and commercial rights still require reviewed evidence. This screen never invents those inputs.",
             color = PreviewMuted,
             fontSize = 10.sp
         )
