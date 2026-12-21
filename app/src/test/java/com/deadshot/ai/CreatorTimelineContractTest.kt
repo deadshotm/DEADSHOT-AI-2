@@ -475,7 +475,8 @@ class CreatorTimelineContractTest {
         val encodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.encode(map)
         val decodedMap = com.deadshot.ai.core.media.CreatorTimelineProjectCodec.decode(encodedMap)
         assertTrue(map == decodedMap)
-    
+    }
+
     @Test
     fun audioMixSettingsRoundTripThroughTimelineCodec() {
         val base = validProject()
