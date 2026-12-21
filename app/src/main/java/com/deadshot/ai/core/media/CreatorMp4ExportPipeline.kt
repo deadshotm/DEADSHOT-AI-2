@@ -37,7 +37,9 @@ data class CreatorMp4ExportResult(
     val audioPeakDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioRmsDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioClippedSamples: Long = 0L,
-    val audioSilentFrames: Long = 0L
+    val audioSilentFrames: Long = 0L,
+    val audioIntegratedLufs: Double = Double.NEGATIVE_INFINITY,
+    val audioTruePeakDbtp: Double = Double.NEGATIVE_INFINITY
 )
 
 /**
