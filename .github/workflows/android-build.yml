@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main, architecture/unified-master-brain, feature/android-native-screen-no-projector]
+    branches: [main, architecture/unified-master-brain, feature/android-native-screen-no-projector, chore/phase-one-audio-slimdown-audit]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: deadshot-android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
