@@ -1348,7 +1348,8 @@ fun AssistantChatScreen(
 fun ConversationHistoryScreen(
     onResumeProject: (String) -> Unit = {},
     onPreviewProject: (String) -> Unit = {},
-    onOpenConversation: (String) -> Unit = {}
+    onOpenConversation: (String) -> Unit = {},
+    onNewChat: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
@@ -1554,7 +1555,10 @@ fun ConversationHistoryScreen(
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 Text("Encrypted local chat and Creator project history", color = AiMuted, fontSize = 10.sp)
             }
-            TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onNewChat) { Text("NEW CHAT") }
+                TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { showProjects = false }, enabled = showProjects) { Text("CONVERSATIONS") }
