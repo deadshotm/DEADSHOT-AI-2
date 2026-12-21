@@ -34,7 +34,8 @@ class AndroidNativeScreenReaderContractTests(unittest.TestCase):
         self.assertIn("image = null", card)
         self.assertIn("ProviderMode.LOCAL_ONLY", card)
         self.assertIn("TextRecognition.getClient", analyzer)
-        self.assertIn("DeadshotAccessibilityService.inspectVisibleScreenText", analyzer)
+        self.assertIn("DeadshotAccessibilityService.inspectVisibleScreenText", self.read("app/src/main/java/com/deadshot/ai/core/device/OneShotScreenCaptureService.kt"))
+        self.assertIn("ScreenTextContextBuilder.build(accessibilitySnapshot, ocrText)", analyzer)
         self.assertIn("Bengali", card)
 
     def test_native_llama_runtime_has_no_image_projector_path(self):

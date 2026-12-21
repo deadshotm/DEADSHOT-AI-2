@@ -1045,8 +1045,8 @@
     },
     {
       "path": "tools/ci/test_android_native_screen_contract.py",
-      "sha": "6ce40792593190362bbaf14de89067cf74929a56",
-      "size": 3719,
+      "sha": "fe4099d4d84e204564d894be86be1d9744583795",
+      "size": 3898,
       "storage": "direct"
     }
   ]
