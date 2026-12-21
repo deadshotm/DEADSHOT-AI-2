@@ -2110,6 +2110,8 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
     var allowPersonal by remember { mutableStateOf(runtime.configuration.allowPersonalData()) }
     var status by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(runtime.configuration.hasApiKey()) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF050D1C)).padding(18.dp),
@@ -2120,7 +2122,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = AiPanel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    if (hasKey) "GEMINI API KEY SAVED ENCRYPTED" else "NO GEMINI API KEY SAVED",
+                    if (hasKey) "API KEY SAVED ENCRYPTED · NOT LIVE-TESTED" else "NO GEMINI API KEY SAVED",
                     color = if (hasKey) Color(0xFF8ED6B1) else Color(0xFFFFC66D),
                     fontSize = 10.sp
                 )
@@ -2160,10 +2162,29 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                             runtime.configure(apiKey, modelId, allowPersonal)
                             hasKey = runtime.configuration.hasApiKey()
                             apiKey = ""
-                            "Gemini connected as optional online provider. Local Qwen remains the primary Master Brain."
+                            "Gemini settings saved. The API key is encrypted; use TEST GEMINI CONNECTION to verify real access."
                         }.getOrElse { it.message ?: "Could not save Gemini settings." }
                     }
-                ) { Text("SAVE AND CONNECT GEMINI") }
+                ) { Text("SAVE GEMINI SETTINGS") }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = hasKey && !testing,
+                    onClick = {
+                        testing = true
+                        status = "Testing Gemini API with a public, non-sensitive diagnostic prompt…"
+                        scope.launch {
+                            val result = runCatching {
+                                runtime.configure("", modelId, allowPersonal)
+                                runtime.testGeminiConnection().getOrThrow()
+                            }
+                            status = result.fold(
+                                onSuccess = { "GEMINI API TEST PASSED · ${it.take(100)}" },
+                                onFailure = { "GEMINI API TEST FAILED · ${it.message ?: "Check model access, API key, free-tier quota and network."}" }
+                            )
+                            testing = false
+                        }
+                    }
+                ) { Text(if (testing) "TESTING GEMINI…" else "TEST GEMINI CONNECTION") }
                 if (hasKey) {
                     TextButton(onClick = {
                         status = runCatching {
@@ -2177,7 +2198,7 @@ fun AiSetupScreen(runtime: DeadshotRuntime, onBack: () -> Unit) {
                 if (status.isNotBlank()) Text(status, color = AiText, fontSize = 12.sp)
             }
         }
-        Text("Model access, quotas and pricing depend on the connected Google account. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
+        Text("A saved API key is only a credential check, not proof of live access. Test the connection here; Google's project eligibility, model availability and quotas still apply. No cloud account is required for local Qwen inference.", color = AiMuted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("BACK") }
     }
 }
