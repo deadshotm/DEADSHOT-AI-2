@@ -92,7 +92,7 @@ class GeminiInteractionsProvider(
                 connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                     var data = StringBuilder()
                     var sseEventName = ""
-                    fun consumeEvent() {
+                    suspend fun consumeEvent() {
                         if (data.isEmpty()) return
                         val event = JSONObject(data.toString())
                         val eventType = event.optString("event_type").ifBlank {
