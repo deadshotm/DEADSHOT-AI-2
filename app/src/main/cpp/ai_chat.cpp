@@ -120,12 +120,35 @@ static common_sampler *new_sampler(float temp) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobject /*unused*/) {
+    if (!g_model) {
+        LOGe("%s: model must be loaded before prepare()", __func__);
+        return 1;
+    }
+
     auto *context = init_context(g_model);
     if (!context) { return 1; }
+    // Publish partial allocations immediately so the guarded unload path can
+    // reclaim them if a later preparation stage fails.
     g_context = context;
-    g_batch = common_batch(context);
-    g_chat_templates = common_chat_templates_init(g_model, "");
-    g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+    try {
+        g_batch = common_batch(context);
+        g_chat_templates = common_chat_templates_init(g_model, "");
+        if (!g_chat_templates) {
+            LOGe("%s: chat-template initialization returned null", __func__);
+            return 2;
+        }
+        g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+        if (!g_sampler) {
+            LOGe("%s: sampler initialization returned null", __func__);
+            return 3;
+        }
+    } catch (const std::exception & error) {
+        LOGe("%s: native resource preparation failed: %s", __func__, error.what());
+        return 4;
+    } catch (...) {
+        LOGe("%s: native resource preparation failed with an unknown exception", __func__);
+        return 5;
+    }
     return 0;
 }
 
@@ -272,8 +295,11 @@ static void reset_long_term_states(const bool clear_kv_cache = true) {
     system_prompt_position = 0;
     current_position = 0;
 
-    if (clear_kv_cache)
+    // A failed model/context allocation can leave the engine in Error before
+    // the KV cache exists. Cleanup must also be safe for that partial state.
+    if (clear_kv_cache && g_context) {
         llama_memory_clear(llama_get_memory(g_context), false);
+    }
 }
 
 /**
@@ -559,16 +585,25 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    // Reset long-term & short-term states
+    // Reset long-term & short-term states. Each pointer is checked because
+    // model loading and context preparation can fail part-way through.
     reset_long_term_states();
     reset_short_term_states();
 
-    // Free up resources
-    common_sampler_free(g_sampler);
+    if (g_sampler) {
+        common_sampler_free(g_sampler);
+        g_sampler = nullptr;
+    }
     g_chat_templates.reset();
     g_batch = common_batch();
-    llama_free(g_context);
-    llama_model_free(g_model);
+    if (g_context) {
+        llama_free(g_context);
+        g_context = nullptr;
+    }
+    if (g_model) {
+        llama_model_free(g_model);
+        g_model = nullptr;
+    }
 }
 
 extern "C"
