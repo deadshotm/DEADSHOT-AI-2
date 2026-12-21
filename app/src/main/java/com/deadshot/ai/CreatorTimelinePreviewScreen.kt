@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
 import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorCompressedAudioDecoder
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -86,6 +87,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -304,6 +307,10 @@ fun CreatorTimelinePreviewScreen(
                             "video/mp4" -> "mp4"
                             "video/webm" -> "webm"
                             "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+                            "audio/mpeg", "audio/mp3" -> "mp3"
+                            "audio/aac" -> "aac"
+                            "audio/mp4", "audio/x-m4a" -> "m4a"
+                            "audio/flac", "audio/x-flac" -> "flac"
                             else -> throw IllegalArgumentException("Unsupported media type: ${mime ?: "unknown"}")
                         }
                         val temporary = File.createTempFile("deadshot-import-", ".$extension", context.cacheDir)
@@ -754,7 +761,7 @@ fun CreatorTimelinePreviewScreen(
                 supportingText = { Text("Describe the imported media and its source. Only import material you are allowed to use; do not enter passwords or private data.") }
             )
             OutlinedButton(
-                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm", "audio/wav")) },
+                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm", "audio/wav", "audio/mpeg", "audio/aac", "audio/mp4", "audio/flac", "audio/x-flac")) },
                 enabled = !busy && assetDescriptionText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
