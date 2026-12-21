@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1072,8 +1073,8 @@ fun AssistantChatScreen(
 
     if (showMemory) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF08090D)).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
@@ -1278,6 +1279,10 @@ fun AssistantChatScreen(
                     publicPrompt = !publicPrompt
                     if (publicPrompt) localOnlyPrompt = false
                 }) { Text(if (publicPrompt) "PUBLIC" else "PRIVACY OPTIONS", fontSize = 9.sp) }
+                TextButton(onClick = {
+                    localOnlyPrompt = !localOnlyPrompt
+                    if (localOnlyPrompt) publicPrompt = false
+                }) { Text(if (localOnlyPrompt) "LOCAL ONLY" else "LOCAL", fontSize = 9.sp) }
                 TextButton(onClick = { rememberExchange = !rememberExchange }) {
                     Text(if (rememberExchange) "MEMORY ON" else "MEMORY OFF", fontSize = 9.sp)
                 }
