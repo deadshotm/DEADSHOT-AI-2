@@ -14,7 +14,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 
 internal const val GEMINI_INTERACTIONS_ENDPOINT =
-    "https://generativelanguage.googleapis.com/v1beta/interactions"
+    "https://generativelanguage.googleapis.com/v1/interactions"
 
 /**
  * Optional online provider using Google's stateless Interactions REST API.
