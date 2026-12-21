@@ -44,7 +44,7 @@ class TopicOpportunityScorerTest {
     }
 
     @Test fun staleSignalsReduceConfidence() {
-        val fresh = TopicOpportunityScorer.score(candidate(), now)
+        val fresh = TopicOpportunityScorer.score(candidate(), now, trustedEvidence)
         val stale = TopicOpportunityScorer.score(candidate(ageDays = 60), now, trustedEvidence)
         assertTrue(stale.confidence < fresh.confidence)
         assertTrue(stale.score.isFinite())
