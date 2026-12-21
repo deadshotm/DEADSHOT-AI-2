@@ -824,7 +824,7 @@ private fun SecurityScreen(
         }
 
         SecurityStatusCard(
-            "ONLINE PROVIDER",
+            "GEMINI CLOUD PROVIDER",
             providerStatus,
             "Manage Gemini API credentials and data-routing preferences. A saved key is not reported as live until the connection test succeeds.",
             onProviderSettings
@@ -1199,6 +1199,12 @@ private fun SecurityScreen(
 
 @Composable
 private fun SecurityStatusCard(title: String, status: String, description: String, onClick: () -> Unit) {
+    val statusColor = when {
+        status.contains("ERROR", true) || status.contains("BLOCKED", true) || status.contains("NO AI PROVIDER", true) ->
+            Color(0xFFFF8999)
+        status.contains("READY", true) -> Color(0xFF75D49B)
+        else -> Color(0xFFFFC66D)
+    }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -1209,10 +1215,10 @@ private fun SecurityStatusCard(title: String, status: String, description: Strin
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Silver, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                Text(status, color = Color(0xFFFF8999), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text(status, color = statusColor, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
             Text(description, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-            Text("OPEN SETTINGS  →", color = Color(0xFFFF8999), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("OPEN SETTINGS  →", color = Color(0xFF64CBEF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
