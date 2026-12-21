@@ -170,11 +170,11 @@ fun AssistantChatScreen(
         scope.launch {
             runCatchingCancellable {
                 withContext(Dispatchers.IO) {
-                    val messages = snapshotLines.map { line ->
+                    val messages = snapshotLines.takeLast(40).map { line ->
                         ChatHistoryMessage(
                             id = "m-${line.id}",
                             role = if (line.isUser) "user" else "assistant",
-                            content = line.text,
+                            content = line.text.take(5_000),
                             includeInModelContext = line.includeInModelContext
                         )
                     }
