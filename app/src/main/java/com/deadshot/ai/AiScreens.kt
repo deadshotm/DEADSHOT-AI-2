@@ -1284,7 +1284,7 @@ fun AssistantChatScreen(
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("DEADSHOT", color = AiText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                    Text("PERSONAL AI · \${if (brainHealth.localModelReady) "LOCAL READY" else "CONNECTING"}", color = AiMuted, fontSize = 9.sp)
+                    Text("PERSONAL AI · ${if (brainHealth.localModelReady) "LOCAL READY" else "CONNECTING"}", color = AiMuted, fontSize = 9.sp)
                 }
                 TextButton(onClick = {
                     lines.clear()
