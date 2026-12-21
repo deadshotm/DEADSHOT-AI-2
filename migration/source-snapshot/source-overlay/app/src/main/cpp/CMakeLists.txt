@@ -15,11 +15,25 @@ if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "Unsupported DEADSHOT local inference ABI: ${ANDROID_ABI}. This build targets arm64-v8a only.")
 endif()
 
-# Project source ZIP is extracted under .ci/incoming/<project>; llama.cpp is
-# checked out at .ci/llama.cpp by the pinned CI step.
-set(LLAMA_SRC "${CMAKE_CURRENT_LIST_DIR}/../../../../../../llama.cpp")
-if(NOT EXISTS "${LLAMA_SRC}/CMakeLists.txt")
-    message(FATAL_ERROR "Pinned llama.cpp source was not prepared at: ${LLAMA_SRC}")
+# The active reconstructed app builds from the repository root, while the
+# legacy recovery path builds from .ci/incoming/<project>. The pinned source is
+# prepared once at repository-root/.ci/llama.cpp; resolve it from either layout.
+set(LLAMA_SRC_CANDIDATES
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../.ci/llama.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../llama.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../../../../../llama.cpp"
+)
+set(LLAMA_SRC "")
+foreach(candidate IN LISTS LLAMA_SRC_CANDIDATES)
+    if(EXISTS "${candidate}/CMakeLists.txt")
+        get_filename_component(LLAMA_SRC "${candidate}" REALPATH)
+        break()
+    endif()
+endforeach()
+if(LLAMA_SRC STREQUAL "")
+    message(FATAL_ERROR
+        "Pinned llama.cpp source was not prepared. Searched repository-root .ci/llama.cpp, repository-root llama.cpp, and the legacy project-relative fallback."
+    )
 endif()
 
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -27,9 +41,6 @@ set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
-# Build libmtmd without desktop CLI tools for Qwen3.5 local image input.
-set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
-set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
@@ -56,13 +67,11 @@ target_include_directories(ai-chat PRIVATE
     "${LLAMA_SRC}/include"
     "${LLAMA_SRC}/ggml/include"
     "${LLAMA_SRC}/ggml/src"
-    "${LLAMA_SRC}/tools/mtmd"
 )
 
 target_link_libraries(ai-chat PRIVATE
     llama
     llama-common
-    mtmd
     android
     log
 )

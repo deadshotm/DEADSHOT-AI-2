@@ -3,12 +3,12 @@
   "sourceRepository": "Monirul12080/DEADSHOT-AI",
   "sourceRef": "main",
   "sourceTreeSha": "c10bcaeb898e0c4b6e186af4b97cc3641ec914c0",
-  "sourceBlobCount": 175,
+  "sourceBlobCount": 174,
   "files": [
     {
       "path": ".github/workflows/android-build.yml",
-      "sha": "0c2738f2eee375e5a46baf9af866216a2af4e402",
-      "size": 11519,
+      "sha": "e0b2ed157706821727b1b941b45cb9c4cd442c95",
+      "size": 11248,
       "storage": "direct"
     },
     {
@@ -163,8 +163,8 @@
     },
     {
       "path": "source-overlay/app/build.gradle.kts",
-      "sha": "d49f1506211ff3d4b2bf4cb114502dada2c40584",
-      "size": 2445,
+      "sha": "10974f1fd600ee7364aa8d195ea0ad1b637b7a2e",
+      "size": 2819,
       "storage": "direct"
     },
     {
@@ -223,14 +223,14 @@
     },
     {
       "path": "source-overlay/app/src/main/cpp/CMakeLists.txt",
-      "sha": "81f635d57332dec7d7459a0c2b6bcfedc934655e",
-      "size": 2213,
+      "sha": "884f8f0c7cd2bc33b2ca3b1b08e816b794df6eb8",
+      "size": 2554,
       "storage": "direct"
     },
     {
       "path": "source-overlay/app/src/main/cpp/ai_chat.cpp",
-      "sha": "608dbfc98e5e4b913179faa7d5c50cf51414dbfa",
-      "size": 26599,
+      "sha": "16f102b29f93a1ffcd47454eaf85ee0ca127197b",
+      "size": 20555,
       "storage": "direct"
     },
     {
@@ -289,8 +289,8 @@
     },
     {
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/OneShotScreenVisionCard.kt",
-      "sha": "3bc888ecec083dab7f6014687e7bd6ca202642c8",
-      "size": 10989,
+      "sha": "4b2e54502fac3cc63950753e53f66a443ea50380",
+      "size": 10425,
       "storage": "direct"
     },
     {
@@ -475,8 +475,8 @@
     },
     {
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/OneShotScreenCaptureService.kt",
-      "sha": "3bd8edf71a1c4a6a713ce0e63707447f233ff4e5",
-      "size": 11373,
+      "sha": "57d1d40beb035820f0e93084ee0500f4a3ec7381",
+      "size": 11933,
       "storage": "direct"
     },
     {
@@ -547,14 +547,14 @@
     },
     {
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaProvider.kt",
-      "sha": "4d3975bcd1b7fe43a5d44f6e60aa9949c1538ebb",
-      "size": 1383,
+      "sha": "8de6c01626308ff7bb741be08e7e56197ead189e",
+      "size": 1414,
       "storage": "direct"
     },
     {
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/LocalLlamaRuntime.kt",
-      "sha": "e9843e0db8582345620b5a862c04d50683f835e1",
-      "size": 35652,
+      "sha": "2104f8f86e559776d5effb0bcee2676d334b8ad2",
+      "size": 25137,
       "storage": "direct"
     },
     {
@@ -573,12 +573,6 @@
       "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/QwenCloudProvider.kt",
       "sha": "fa394dafd8902ea374b142150066883cff321b77",
       "size": 7730,
-      "storage": "direct"
-    },
-    {
-      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/providers/QwenVisionNative.kt",
-      "sha": "8738d54327e9e327159bd7f8f626ce0f2ee0a7b1",
-      "size": 587,
       "storage": "direct"
     },
     {
@@ -961,20 +955,14 @@
     },
     {
       "path": "tools/ci/bundle_model_assets.py",
-      "sha": "00d307e5339129e94cc5c8a8ca9bcda69c8aeb95",
-      "size": 6323,
+      "sha": "80267e8af000ef1456ddbf5a288ab227a59d2497",
+      "size": 5842,
       "storage": "direct"
     },
     {
       "path": "tools/ci/bundle_offline_voice_assets.py",
       "sha": "a2ba9f0f2af9ab45d9a4cd1eb999c9fd0a6be4a4",
       "size": 8535,
-      "storage": "direct"
-    },
-    {
-      "path": "tools/ci/bundle_qwen_vision_projector.py",
-      "sha": "adb0c6b53f6bf3d4efdd6af32b70352d826c6429",
-      "size": 7134,
       "storage": "direct"
     },
     {
@@ -1014,21 +1002,9 @@
       "storage": "direct"
     },
     {
-      "path": "tools/ci/test_bundle_qwen_vision_projector.py",
-      "sha": "4c3d003af58afd0b19f1e5c2892e9366b60e689c",
-      "size": 2229,
-      "storage": "direct"
-    },
-    {
       "path": "tools/ci/test_generate_deadshot_keywords.py",
       "sha": "936fa615ab060c8898fe1a08e8001971312e3fb4",
       "size": 3032,
-      "storage": "direct"
-    },
-    {
-      "path": "tools/ci/test_qwen_vision_contract.py",
-      "sha": "9fa083d3ec06591460a65b35d6c4a5319439c141",
-      "size": 6171,
       "storage": "direct"
     },
     {
@@ -1051,8 +1027,26 @@
     },
     {
       "path": "tools/ci/verify_apk.py",
-      "sha": "90171757a126eaced681e2d705b3f8dc2d1d5d52",
-      "size": 15417,
+      "sha": "fc1daf63291ccdc1700d637a63261d95598f92f5",
+      "size": 13336,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/ScreenTextContextBuilder.kt",
+      "sha": "6d58df0d1b60b1b319ba96be305bf51842f6ce1e",
+      "size": 2308,
+      "storage": "direct"
+    },
+    {
+      "path": "source-overlay/app/src/main/java/com/deadshot/ai/core/device/NativeScreenTextAnalyzer.kt",
+      "sha": "b83e9919fdd95ab18975b0047241228f58c9ad49",
+      "size": 3962,
+      "storage": "direct"
+    },
+    {
+      "path": "tools/ci/test_android_native_screen_contract.py",
+      "sha": "6ce40792593190362bbaf14de89067cf74929a56",
+      "size": 3719,
       "storage": "direct"
     }
   ]

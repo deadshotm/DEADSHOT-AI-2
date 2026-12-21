@@ -41,13 +41,23 @@ android {
     }
     packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "sherpa-onnx/native/**", "**/sherpa-onnx/native/**") } }
 }
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-compose:2.9.0")
     implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.2")
     implementation("com.github.k2-fsa:sherpa-onnx:1.13.5") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }

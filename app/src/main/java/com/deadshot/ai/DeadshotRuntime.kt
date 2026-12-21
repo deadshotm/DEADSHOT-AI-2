@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 
-/** Wires local Qwen Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
+/** Wires the local text Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
@@ -76,7 +76,7 @@ class DeadshotRuntime(context: Context) {
     }
     val taskJournal = EncryptedTaskExecutionJournal(context.applicationContext)
     val taskOrchestrator = TaskOrchestrator(skillRegistry, taskJournal)
-    /** Qwen3.5-2B is the only selected on-device Master Brain. */
+    /** One selected local GGUF text model is used as the on-device Master Brain. */
     val localModel = LocalLlamaRuntime.getInstance(context.applicationContext)
 
     private val _offlineBootstrapStatus = MutableStateFlow("PREPARING")
@@ -202,7 +202,7 @@ class DeadshotRuntime(context: Context) {
     }
 
     private fun initialProviders(): List<ModelProvider> = buildList {
-        // Qwen3.5-2B via the app's pinned llama.cpp build is the primary local provider.
+        // The selected local GGUF text model via the app's pinned llama.cpp build is the primary local provider.
         add(localModelProvider)
         if (configuration.hasApiKey()) add(geminiProvider)
     }

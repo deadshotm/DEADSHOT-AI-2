@@ -13,8 +13,6 @@
 #include "chat.h"
 #include "common.h"
 #include "llama.h"
-#include "mtmd.h"
-#include "mtmd-helper.h"
 
 template<class T>
 static std::string join(const std::vector<T> &values, const std::string &delim) {
@@ -43,7 +41,6 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
-static mtmd_context                     * g_mtmd = nullptr;
 
 extern "C"
 JNIEXPORT void JNICALL
@@ -65,10 +62,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
     llama_model_params model_params = llama_model_default_params();
     // Keep model weights file-backed and reclaimable under Android memory pressure.
     // The pinned llama.cpp API replaced use_mmap/use_mlock with load_mode/lazy_mode.
@@ -566,10 +559,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_generateNextToken(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, jobject /*unused*/) {
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
     // Reset long-term & short-term states
     reset_long_term_states();
     reset_short_term_states();
@@ -580,159 +569,6 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
     g_batch = common_batch();
     llama_free(g_context);
     llama_model_free(g_model);
-}
-
-extern "C"
-JNIEXPORT jint JNICALL
-Java_com_deadshot_ai_core_providers_QwenVisionNative_initializeProjector(
-        JNIEnv *env,
-        jobject,
-        jstring jprojector_path) {
-    if (!g_model || !g_context) {
-        LOGe("Qwen vision projector init requested before the Qwen text model is loaded");
-        return -1;
-    }
-    if (g_mtmd) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-    }
-
-    const char *projector_path = env->GetStringUTFChars(jprojector_path, nullptr);
-    if (!projector_path) {
-        LOGe("Could not read Qwen vision-projector path");
-        return -2;
-    }
-
-    mtmd_context_params params = mtmd_context_params_default();
-    params.use_gpu = false;
-    params.print_timings = false;
-    params.n_threads = 2;
-    params.warmup = false;
-    g_mtmd = mtmd_init_from_file(projector_path, g_model, params);
-    env->ReleaseStringUTFChars(jprojector_path, projector_path);
-
-    if (!g_mtmd) {
-        LOGe("Failed to initialize the Qwen3.5 vision projector");
-        return -3;
-    }
-    if (!mtmd_support_vision(g_mtmd)) {
-        mtmd_free(g_mtmd);
-        g_mtmd = nullptr;
-        LOGe("Loaded Qwen projector does not advertise image support");
-        return -4;
-    }
-    LOGi("Qwen3.5 vision projector initialized successfully");
-    return 0;
-}
-
-extern "C"
-JNIEXPORT jstring JNICALL
-Java_com_deadshot_ai_core_providers_QwenVisionNative_processImagePrompt(
-        JNIEnv *env,
-        jobject,
-        jstring jimage_path,
-        jstring jprompt,
-        jint max_tokens) {
-    if (!g_mtmd || !g_model || !g_context || !g_sampler) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen vision projector is not initialized.");
-    }
-
-    const char *image_path = env->GetStringUTFChars(jimage_path, nullptr);
-    const char *prompt = env->GetStringUTFChars(jprompt, nullptr);
-    if (!image_path || !prompt) {
-        if (image_path) env->ReleaseStringUTFChars(jimage_path, image_path);
-        if (prompt) env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not read the Qwen image request.");
-    }
-
-    const auto bitmap_result = mtmd_helper_bitmap_init_from_file(
-            g_mtmd, image_path, false, mtmd_helper_init_opt_default());
-    env->ReleaseStringUTFChars(jimage_path, image_path);
-    if (!bitmap_result.bitmap) {
-        env->ReleaseStringUTFChars(jprompt, prompt);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not decode the selected JPEG image.");
-    }
-
-    const std::string image_marker = mtmd_default_marker();
-    const std::string user_content = std::string(prompt) + "\n" + image_marker;
-    env->ReleaseStringUTFChars(jprompt, prompt);
-
-    // Format the text and image marker with Qwen's embedded chat template.
-    const std::string formatted = chat_add_and_format(ROLE_USER, user_content);
-    mtmd_input_text input_text = {
-        formatted.data(),
-        formatted.size(),
-        false,
-        true
-    };
-    mtmd_input_chunks *chunks = mtmd_input_chunks_init();
-    if (!chunks) {
-        mtmd_bitmap_free(bitmap_result.bitmap);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Could not allocate Qwen image input chunks.");
-    }
-
-    const mtmd_bitmap *bitmaps[1] = { bitmap_result.bitmap };
-    const int32_t tokenize_result = mtmd_tokenize(g_mtmd, chunks, &input_text, bitmaps, 1);
-    mtmd_bitmap_free(bitmap_result.bitmap);
-    if (tokenize_result != 0) {
-        mtmd_input_chunks_free(chunks);
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen could not tokenize the selected image.");
-    }
-
-    llama_pos new_position = current_position;
-    const int32_t eval_result = mtmd_helper_eval_chunks(
-            g_mtmd,
-            g_context,
-            chunks,
-            current_position,
-            0,
-            BATCH_SIZE,
-            true,
-            &new_position);
-    mtmd_input_chunks_free(chunks);
-    if (eval_result != 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen image encoding or decoding failed.");
-    }
-    if (new_position >= DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:The image and prompt exceed the current 2K context safety limit.");
-    }
-
-    current_position = new_position;
-    reset_short_term_states();
-    common_sampler_reset(g_sampler);
-
-    const int output_limit = std::max(32, std::min(static_cast<int>(max_tokens), 256));
-    const int available_output = DEFAULT_CONTEXT_SIZE - OVERFLOW_HEADROOM - current_position;
-    const int generation_limit = std::min(output_limit, available_output);
-    if (generation_limit <= 0) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:No context remains for an image-analysis response.");
-    }
-
-    std::string output;
-    int generated = 0;
-    while (generated < generation_limit) {
-        const llama_token token = common_sampler_sample(g_sampler, g_context, -1);
-        common_sampler_accept(g_sampler, token, true);
-        if (llama_vocab_is_eog(llama_model_get_vocab(g_model), token)) {
-            break;
-        }
-
-        g_batch.clear();
-        g_batch.add(token, current_position, 0, true);
-        if (llama_process(g_context, LLAMA_PROCESS_TYPE_DECODE, g_batch.get()) != 0) {
-            return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen text decoding failed after image processing.");
-        }
-        current_position++;
-
-        output += common_token_to_piece(g_context, token);
-        generated++;
-    }
-
-    if (!is_valid_utf8(output.c_str())) {
-        return env->NewStringUTF("__DEADSHOT_NATIVE_ERROR__:Qwen returned incomplete UTF-8 image-analysis output.");
-    }
-    chat_add_and_format(ROLE_ASSISTANT, output);
-    return env->NewStringUTF(output.c_str());
 }
 
 extern "C"
