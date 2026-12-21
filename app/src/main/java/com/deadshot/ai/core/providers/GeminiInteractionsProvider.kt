@@ -16,7 +16,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 
 internal const val GEMINI_INTERACTIONS_ENDPOINT =
-    "https://generativelanguage.googleapis.com/v1/interactions"
+    "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 /**
  * Optional online provider using Google's stateless Interactions REST API.
@@ -87,38 +87,57 @@ class GeminiInteractionsProvider(
                 }
 
                 val output = StringBuilder()
+                var interactionCompleted = false
+                var interactionFailed = false
                 connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                     var data = StringBuilder()
+                    var sseEventName = ""
+                    fun consumeEvent() {
+                        if (data.isEmpty()) return
+                        val event = JSONObject(data.toString())
+                        val eventType = event.optString("event_type").ifBlank {
+                            event.optString("type").ifBlank { sseEventName }
+                        }
+                        when (eventType) {
+                            "step.delta" -> {
+                                val delta = event.optJSONObject("delta")
+                                if (delta?.optString("type") == "text") {
+                                    val chunk = delta.optString("text")
+                                    if (chunk.isNotEmpty()) {
+                                        output.append(chunk)
+                                        onChunk(chunk)
+                                    }
+                                }
+                            }
+                            "interaction.completed" -> interactionCompleted = true
+                            "interaction.failed", "error" -> {
+                                interactionFailed = true
+                                val detail = event.optJSONObject("error")?.optString("message").orEmpty()
+                                throw IllegalStateException(detail.ifBlank { "Gemini interaction failed during streaming." })
+                            }
+                        }
+                        data = StringBuilder()
+                        sseEventName = ""
+                    }
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val line = reader.readLine() ?: break
-                        if (line.isBlank()) {
-                            if (data.isNotEmpty()) {
-                                val event = JSONObject(data.toString())
-                                val eventType = event.optString("event_type", event.optString("type"))
-                                if (eventType == "step.delta") {
-                                    val delta = event.optJSONObject("delta")
-                                    if (delta?.optString("type") == "text") {
-                                        val chunk = delta.optString("text")
-                                        if (chunk.isNotEmpty()) {
-                                            output.append(chunk)
-                                            onChunk(chunk)
-                                        }
-                                    }
-                                } else if (eventType == "interaction.failed" || eventType == "error") {
-                                    val detail = event.optJSONObject("error")?.optString("message").orEmpty()
-                                    throw IllegalStateException(detail.ifBlank { "Gemini interaction failed during streaming." })
-                                }
-                                data = StringBuilder()
+                        when {
+                            line.isBlank() -> consumeEvent()
+                            line.startsWith("event:") -> sseEventName = line.substringAfter("event:").trim()
+                            line.startsWith("data:") -> {
+                                if (data.isNotEmpty()) data.append('\n')
+                                data.append(line.substringAfter("data:").trimStart())
                             }
-                        } else if (line.startsWith("data:")) {
-                            if (data.isNotEmpty()) data.append('\n')
-                            data.append(line.substringAfter("data:").trimStart())
+                            line.startsWith(":") -> Unit
                         }
                     }
+                    consumeEvent()
                 }
                 val answer = output.toString().trim()
-                require(answer.isNotBlank()) { "Gemini streaming ended without any text deltas. Check model support and API response events." }
+                require(!interactionFailed) { "Gemini interaction failed." }
+                require(interactionCompleted) { "Gemini stream ended before interaction.completed. The response is incomplete; retry the request." }
+                require(answer.isNotBlank()) { "Gemini streaming completed without any text deltas. Check model support and API response events." }
                 ModelResponse(answer, id)
             } finally {
                 connection.disconnect()
