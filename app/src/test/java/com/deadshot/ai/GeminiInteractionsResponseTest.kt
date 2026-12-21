@@ -35,7 +35,7 @@ class GeminiInteractionsResponseTest {
     @Test
     fun usesCurrentInteractionsEndpointAndFreeTierFriendlyDefaultModel() {
         assertEquals(
-            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            "https://generativelanguage.googleapis.com/v1/interactions",
             GEMINI_INTERACTIONS_ENDPOINT
         )
         assertEquals("gemini-3.5-flash-lite", GeminiConfigurationStore.DEFAULT_MODEL)
