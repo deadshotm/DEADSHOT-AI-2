@@ -276,7 +276,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
-                    onTalk = { selectedConversationId = null; requestVoiceOnChat = true; nav.navigate("chat") },
+                    onTalk = { selectedConversationId = java.util.UUID.randomUUID().toString(); requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
