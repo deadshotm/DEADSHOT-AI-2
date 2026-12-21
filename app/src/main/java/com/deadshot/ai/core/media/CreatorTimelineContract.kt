@@ -307,13 +307,13 @@ object CreatorTimelineValidator {
                         if (dataVisual == null) {
                             blocker("DATA_VISUAL_PAYLOAD_MISSING", clip.id, "Chart clips require a source-linked structured chart dataset.")
                         } else {
-                            if (dataVisual.title.isBlank() || dataVisual.sourceClaimId.isBlank() ||
-                                dataVisual.sourceClaimId !in clip.claimIds
-                            ) blocker("CHART_SOURCE_LINK_INVALID", clip.id, "Chart title and source claim must be present and linked to this visual clip.")
+                            if (dataVisual.title.isBlank() || dataVisual.title.length > 100 || dataVisual.subtitle.length > 200 ||
+                                dataVisual.sourceClaimId.isBlank() || dataVisual.sourceClaimId !in clip.claimIds
+                            ) blocker("CHART_SOURCE_LINK_INVALID", clip.id, "Chart title/subtitle and source claim must be bounded and linked to this visual clip.")
                             if (dataVisual.chartType == null || dataVisual.chartPoints.size !in MIN_CHART_POINTS..MAX_CHART_POINTS ||
                                 dataVisual.mapPoints.isNotEmpty()
                             ) blocker("CHART_DATA_INVALID", clip.id, "Charts require LINE or BAR style and 2–24 chart points only.")
-                            if (dataVisual.chartPoints.any { it.label.isBlank() || !it.value.isFinite() } ||
+                            if (dataVisual.chartPoints.any { it.label.isBlank() || it.label.length > 32 || !it.value.isFinite() || it.value !in -1.0e12..1.0e12 } ||
                                 dataVisual.chartPoints.map { it.label }.distinct().size != dataVisual.chartPoints.size
                             ) blocker("CHART_POINTS_INVALID", clip.id, "Chart labels must be unique/non-empty and values finite.")
                         }
@@ -322,14 +322,14 @@ object CreatorTimelineValidator {
                         if (dataVisual == null) {
                             blocker("DATA_VISUAL_PAYLOAD_MISSING", clip.id, "Map clips require source-linked coordinates.")
                         } else {
-                            if (dataVisual.title.isBlank() || dataVisual.sourceClaimId.isBlank() ||
-                                dataVisual.sourceClaimId !in clip.claimIds
-                            ) blocker("MAP_SOURCE_LINK_INVALID", clip.id, "Map title and source claim must be present and linked to this visual clip.")
+                            if (dataVisual.title.isBlank() || dataVisual.title.length > 100 || dataVisual.subtitle.length > 200 ||
+                                dataVisual.sourceClaimId.isBlank() || dataVisual.sourceClaimId !in clip.claimIds
+                            ) blocker("MAP_SOURCE_LINK_INVALID", clip.id, "Map title/subtitle and source claim must be bounded and linked to this visual clip.")
                             if (dataVisual.chartType != null || dataVisual.chartPoints.isNotEmpty() ||
                                 dataVisual.mapPoints.size !in MIN_MAP_POINTS..MAX_MAP_POINTS
                             ) blocker("MAP_DATA_INVALID", clip.id, "Maps require 2–50 coordinate points and no chart values.")
                             if (dataVisual.mapPoints.any {
-                                    it.label.isBlank() || !it.latitude.isFinite() || !it.longitude.isFinite() ||
+                                    it.label.isBlank() || it.label.length > 40 || !it.latitude.isFinite() || !it.longitude.isFinite() ||
                                         it.latitude !in -90.0..90.0 || it.longitude !in -180.0..180.0
                                 } || dataVisual.mapPoints.map { it.label }.distinct().size != dataVisual.mapPoints.size
                             ) blocker("MAP_POINTS_INVALID", clip.id, "Map labels and finite latitude/longitude values must be valid and unique.")
