@@ -107,6 +107,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -161,6 +163,7 @@ fun AssistantChatScreen(
     var activeConversationId by remember(initialConversationId) { mutableStateOf(initialConversationId ?: UUID.randomUUID().toString()) }
     var conversationLoaded by remember(initialConversationId) { mutableStateOf(initialConversationId == null) }
     val scope = workflowScope
+    val conversationSaveMutex = remember { Mutex() }
     val listState = rememberLazyListState()
 
     fun persistConversationSnapshot() {
@@ -168,7 +171,8 @@ fun AssistantChatScreen(
         val conversationId = activeConversationId
         if (snapshotLines.none { it.isUser }) return
         scope.launch {
-            runCatchingCancellable {
+            conversationSaveMutex.withLock {
+                runCatchingCancellable {
                 withContext(Dispatchers.IO) {
                     val messages = snapshotLines.takeLast(40).map { line ->
                         ChatHistoryMessage(
@@ -189,6 +193,7 @@ fun AssistantChatScreen(
                             updatedAtEpochMs = System.currentTimeMillis()
                         )
                     )
+                }
                 }
             }
         }
