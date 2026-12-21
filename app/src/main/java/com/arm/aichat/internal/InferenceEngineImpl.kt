@@ -167,9 +167,13 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                load(pathToModel).let { nativeCode ->
+                    if (nativeCode != 0) {
+                        throw IOException(
+                            "llama.cpp could not load the selected GGUF model (native error $nativeCode). " +
+                                "Check the model file, available memory and supported model architecture."
+                        )
+                    }
                 }
                 prepare().let {
                     if (it != 0) throw IOException("Failed to prepare resources")
@@ -305,9 +309,12 @@ internal class InferenceEngineImpl private constructor(
                 }
 
                 is InferenceEngine.State.Error -> {
-                    Log.i(TAG, "Resetting error states...")
+                    Log.i(TAG, "Releasing any partially initialized native model resources after failure...")
+                    _readyForSystemPrompt = false
+                    // Native unload is null-safe and clears partially created model/context resources.
+                    unload()
                     _state.value = InferenceEngine.State.Initialized
-                    Log.i(TAG, "States reset!")
+                    Log.i(TAG, "Native error state recovered; model can be retried.")
                     Unit
                 }
 
