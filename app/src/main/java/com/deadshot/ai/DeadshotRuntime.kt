@@ -47,17 +47,17 @@ import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
-    val youtubeApiClient = CreatorYouTubeApiClient(youtubeOAuthSession)
-    val youtubeChannelManager: CreatorYouTubeChannelManager = youtubeApiClient
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         File(context.filesDir, "creator-projects"),
         AndroidKeystoreCreatorProjectDataProtector()
     )
-    /** Chunked private uploads resume from encrypted server acknowledgements after process death. */
-    val youtubeResumableUploadEngine = CreatorYouTubeResumableUploadEngine(
-        transport = youtubeApiClient,
-        jobs = youtubePublishJobStore
+    val youtubeApiClient = CreatorYouTubeApiClient(
+        session = youtubeOAuthSession,
+        publishJobs = youtubePublishJobStore
     )
+    val youtubeChannelManager: CreatorYouTubeChannelManager = youtubeApiClient
+    /** Same chunked coordinator is used by channel-manager uploads and exposed to Creator tools. */
+    val youtubeResumableUploadEngine = youtubeApiClient.resumableUploadEngine
     val localKnowledge = LocalKnowledgeContextProvider(context.applicationContext)
     val modelAssets = BundledModelAssets(context.applicationContext)
     val ttsAssets = BundledTtsAssets(context.applicationContext)

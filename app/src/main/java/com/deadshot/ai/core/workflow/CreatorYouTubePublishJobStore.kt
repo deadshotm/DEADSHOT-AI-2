@@ -60,8 +60,14 @@ class CreatorYouTubePublishJobStore(root: File, private val protector: CreatorPr
 
     @Synchronized fun approve(id: String, receipt: CreatorYouTubePublishApproval): CreatorYouTubePublishJob {
         val job = get(id) ?: throw IOException("Publish job not found.")
-        require(job.state == CreatorYouTubeJobState.DRAFT || job.state == CreatorYouTubeJobState.FAILED) {
-            "Only a draft or failed job can receive upload approval; use a separate visibility approval after private upload."
+        require(
+            job.state in setOf(
+                CreatorYouTubeJobState.DRAFT,
+                CreatorYouTubeJobState.APPROVED,
+                CreatorYouTubeJobState.FAILED
+            ) && job.youtubeVideoId == null
+        ) {
+            "Only an unstarted draft/approved job or a failed upload without a video ID can receive refreshed upload approval."
         }
         require(job.metadata.validate().isEmpty())
         require(job.metadataSha256.equals(job.metadata.sha256(), true)) { "Metadata snapshot has changed." }

@@ -105,6 +105,25 @@ class CreatorYouTubePublishJobStoreTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+
+    @Test fun anUnstartedApprovedJobCanReceiveFreshOwnerApprovalButPendingUploadCannot() {
+        val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
+        store.saveDraft(job())
+        val first = approval()
+        store.approve("youtube-job-001", first)
+        val refreshed = approval().copy(approvedAtEpochMillis = System.currentTimeMillis() + 100L,
+            expiresAtEpochMillis = System.currentTimeMillis() + 8L * 60L * 1000L)
+        val afterRefresh = store.approve("youtube-job-001", refreshed)
+        assertEquals(CreatorYouTubeJobState.APPROVED, afterRefresh.state)
+        assertEquals(refreshed, afterRefresh.approval)
+
+        store.beginUpload("youtube-job-001")
+        try {
+            store.approve("youtube-job-001", approval())
+            fail("An in-progress upload cannot have its approval silently replaced.")
+        } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun metadataSnapshotMustMatchItsDigest() {
         val store = CreatorYouTubePublishJobStore(temporary.newFolder(), Protector())
         val changed = job().copy(metadata = metadata().copy(title = "Edited title"))
