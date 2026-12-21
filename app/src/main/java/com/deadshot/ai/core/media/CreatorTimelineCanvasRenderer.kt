@@ -451,10 +451,9 @@ class CreatorTimelineCanvasRenderer(
                     if (reveal > 0f) {
                         val centerX = plot.left + slot * (index + 0.5f)
                         val valueY = yFor(point.value)
-                        val top = min(valueY, zeroY)
-                        val bottom = max(valueY, zeroY)
-                        val rect = RectF(centerX - barWidth / 2f, top, centerX + barWidth / 2f,
-                            top + (bottom - top) * reveal)
+                        val animatedY = zeroY + (valueY - zeroY) * reveal
+                        val rect = RectF(centerX - barWidth / 2f, min(animatedY, zeroY),
+                            centerX + barWidth / 2f, max(animatedY, zeroY))
                         canvas.drawRoundRect(rect, max(2f, scale * 0.003f), max(2f, scale * 0.003f), fill)
                     }
                     drawWrappedText(canvas, point.label.take(12), label,
@@ -535,8 +534,10 @@ class CreatorTimelineCanvasRenderer(
             canvas.drawLine(plot.left, y, plot.right, y, grid)
         }
         val route = points.map { point ->
-            val x = plot.left + ((point.longitude - minLon) / lonSpan).toFloat() * plot.width()
-            val y = plot.bottom - ((point.latitude - minLat) / latSpan).toFloat() * plot.height()
+            val xFraction = if (maxLon == minLon) 0.5 else (point.longitude - minLon) / lonSpan
+            val yFraction = if (maxLat == minLat) 0.5 else (point.latitude - minLat) / latSpan
+            val x = plot.left + xFraction.toFloat() * plot.width()
+            val y = plot.bottom - yFraction.toFloat() * plot.height()
             x to y
         }
         val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
