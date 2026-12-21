@@ -102,6 +102,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var selectedConversationId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -275,7 +276,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
-                    onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
+                    onTalk = { selectedConversationId = null; requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
@@ -289,7 +290,8 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { studioPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialConversationId = selectedConversationId
                 )
             }
             composable("history") {
@@ -300,6 +302,10 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     },
                     onPreviewProject = { projectId ->
                         nav.navigate("creator-preview/$projectId")
+                    },
+                    onOpenConversation = { conversationId ->
+                        selectedConversationId = conversationId
+                        nav.navigate("chat") { launchSingleTop = true }
                     }
                 )
             }
