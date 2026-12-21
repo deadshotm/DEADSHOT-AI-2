@@ -318,11 +318,32 @@ fun CreatorTimelinePreviewScreen(
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: throw IllegalStateException("Selected media could not be opened.")
                             input.use { source -> FileOutputStream(temporary).use { target -> source.copyTo(target); target.fd.sync() } }
-                            assetLibrary.importAsset(
-                                source = temporary,
-                                id = "asset-${System.currentTimeMillis()}",
-                                sourceReference = "${assetDescriptionText.trim()} | selected source URI: $uri"
-                            )
+                            val activeContext = currentCoroutineContext()
+                            val compressed = extension in setOf("mp3", "aac", "m4a", "flac")
+                            val decodedWav = if (compressed) {
+                                val decoded = File.createTempFile("deadshot-decoded-", ".wav", context.cacheDir).also { it.delete() }
+                                try {
+                                    CreatorCompressedAudioDecoder().decodeToWav(
+                                        source = temporary,
+                                        destination = decoded,
+                                        declaredMime = mime ?: "application/octet-stream",
+                                        checkActive = { activeContext.ensureActive() }
+                                    )
+                                } catch (failure: Exception) {
+                                    decoded.delete()
+                                    throw failure
+                                }
+                                decoded
+                            } else null
+                            try {
+                                assetLibrary.importAsset(
+                                    source = decodedWav ?: temporary,
+                                    id = "asset-${System.currentTimeMillis()}",
+                                    sourceReference = "${assetDescriptionText.trim()} | original MIME: ${mime ?: "unknown"} | selected source URI: $uri"
+                                )
+                            } finally {
+                                decodedWav?.delete()
+                            }
                         } finally { temporary.delete() }
                     }
                     assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
