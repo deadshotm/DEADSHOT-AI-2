@@ -60,6 +60,7 @@ import com.deadshot.ai.core.media.CreatorPreviewArtifact
 import com.deadshot.ai.core.media.CreatorFinalExportArtifact
 import com.deadshot.ai.core.media.CreatorTimelineProject
 import com.deadshot.ai.core.media.CreatorTimelineAsset
+import com.deadshot.ai.core.media.CreatorTimelineClip
 import com.deadshot.ai.core.media.CreatorTimelineClaimMapper
 import com.deadshot.ai.core.media.CreatorTimelineDataVisual
 import com.deadshot.ai.core.media.CreatorChartType
