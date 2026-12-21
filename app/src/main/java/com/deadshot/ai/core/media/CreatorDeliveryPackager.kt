@@ -47,6 +47,15 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         }
         val inputs = listOf(request.finalDocumentary) + request.shorts + request.thumbnailOptions
         require(inputs.map { it.canonicalPath }.distinct().size == inputs.size) { "Duplicate input files are not allowed." }
+        require(maxPackageBytes > 0L) { "Delivery package size limit must be positive." }
+        val metadataBytes = request.metadataText.toByteArray(Charsets.UTF_8)
+        val inputBytes = inputs.fold(metadataBytes.size.toLong()) { total, file ->
+            Math.addExact(total, file.length())
+        }
+        require(inputBytes <= maxPackageBytes) {
+            "Delivery inputs exceed the package size limit before compression."
+        }
+        val receiptByPath = receiptsByPath
         val parent = destination.canonicalFile.parentFile ?: error("Invalid destination path.")
         require(parent.exists() || parent.mkdirs()) { "Could not create delivery directory." }
         require(inputs.none { it.canonicalFile == destination.canonicalFile }) { "Archive cannot overwrite an input file." }
@@ -58,19 +67,32 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         try {
             FileOutputStream(temp).use { fileOutput ->
                 ZipOutputStream(fileOutput).use { zip ->
-                fun add(file: File, entryName: String) {
+                fun add(file: File, entryName: String, expectedSha256: String? = null) {
                     require(entryName !in names) { "Duplicate package entry." }
                     zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
+                    val digest = expectedSha256?.let { MessageDigest.getInstance("SHA-256") }
                     FileInputStream(file).use { input ->
                         val buffer = ByteArray(64 * 1024)
-                        while (true) { val count = input.read(buffer); if (count < 0) break; zip.write(buffer, 0, count) }
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            digest?.update(buffer, 0, count)
+                            zip.write(buffer, 0, count)
+                        }
+                    }
+                    val copiedHash = digest?.digest()?.joinToString("") { "%02x".format(it) }
+                    require(expectedSha256 == null || copiedHash.equals(expectedSha256, ignoreCase = true)) {
+                        "A video changed while it was being packaged; delivery was aborted."
                     }
                     zip.closeEntry(); names += entryName
                 }
-                add(request.finalDocumentary, "documentary/final-documentary.mp4")
-                request.shorts.forEachIndexed { index, file -> add(file, "shorts/short-${index + 1}.mp4") }
+                add(request.finalDocumentary, "documentary/final-documentary.mp4",
+                    receiptByPath.getValue(request.finalDocumentary.canonicalPath).sha256)
+                request.shorts.forEachIndexed { index, file ->
+                    add(file, "shorts/short-${index + 1}.mp4", receiptByPath.getValue(file.canonicalPath).sha256)
+                }
                 zip.putNextEntry(ZipEntry("metadata-and-references.txt").apply { time = 0L })
-                zip.write(request.metadataText.toByteArray(Charsets.UTF_8))
+                zip.write(metadataBytes)
                 zip.closeEntry(); names += "metadata-and-references.txt"
                 request.thumbnailOptions.forEachIndexed { index, file ->
                     val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
