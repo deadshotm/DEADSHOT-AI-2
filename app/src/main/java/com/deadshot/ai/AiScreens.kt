@@ -1007,12 +1007,12 @@ fun AssistantChatScreen(
     val brainHealth = brain.health()
     val connected = brainHealth.canGenerateModelResponses
 
-    LaunchedEffect(initialPrompt, connected) {
+    LaunchedEffect(initialPrompt, connected, conversationLoaded) {
         val projectPrompt = initialPrompt?.trim()
         if (projectPrompt.isNullOrBlank()) {
             // Allow the same saved project to be resumed again after this prompt is consumed.
             autoSubmittedPrompt = null
-        } else if (connected && autoSubmittedPrompt != projectPrompt) {
+        } else if (connected && conversationLoaded && autoSubmittedPrompt != projectPrompt) {
             autoSubmittedPrompt = projectPrompt
             // Creator Studio sends a public content brief, not personal data.
             publicPrompt = true
