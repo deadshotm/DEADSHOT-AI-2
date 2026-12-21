@@ -123,32 +123,30 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     // The release APK already contains the pinned offline model bundle. Prepare
     // it automatically in the background; never ask the owner to download/load
     // the Master Brain manually. A failure remains visible through runtime state.
-    LaunchedEffect(runtime, showWakeConsent) {
-        // Finish the first-run microphone choice before starting the memory-heavy
-        // local model load, avoiding a race with foreground audio initialisation.
-        if (!showWakeConsent) {
-            try {
-                runtime.prepareOfflineMasterBrain()
-                // Start the shared audio pipeline only after the memory-heavy
-                // Master Brain has loaded successfully.
-                if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
-                    context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                    !com.deadshot.ai.core.audio.AudioCaptureController.isActive
-                ) {
-                    runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
-                        .onFailure {
-                            com.deadshot.ai.core.audio.AudioUiStateStore.error(
-                                "Always-Ready voice could not start: " +
-                                    (it.message ?: "Android rejected the microphone service.")
-                            )
-                        }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Runtime records the exact blocked reason for the Home readiness UI.
+    LaunchedEffect(runtime) {
+        // Master Brain bootstrap is independent of optional microphone consent:
+        // a dismissed or unanswered wake-word prompt must never block offline chat.
+        try {
+            runtime.prepareOfflineMasterBrain()
+            // The microphone may start only after Qwen has loaded and only when
+            // the owner explicitly enabled Always-Ready and Android permission exists.
+            if (voicePreferences.getBoolean("always_ready_voice_enabled", false) &&
+                context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                !com.deadshot.ai.core.audio.AudioCaptureController.isActive
+            ) {
+                runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                    .onFailure {
+                        com.deadshot.ai.core.audio.AudioUiStateStore.error(
+                            "Always-Ready voice could not start: " +
+                                (it.message ?: "Android rejected the microphone service.")
+                        )
+                    }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Runtime records the exact blocked reason for the Home readiness UI.
         }
     }
     if (showWakeConsent) {
@@ -172,7 +170,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                             .putBoolean("wake_consent_prompted", true)
                             .putBoolean("always_ready_voice_enabled", true)
                             .apply()
-                        runCatching { com.deadshot.ai.core.audio.AudioCaptureController.start(context) }
+                        // The app-root bootstrap starts wake listening after Qwen is ready.
                         showWakeConsent = false
                     } else {
                         wakePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
