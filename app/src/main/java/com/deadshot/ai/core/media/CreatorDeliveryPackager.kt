@@ -3,6 +3,8 @@ package com.deadshot.ai.core.media
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -48,10 +50,14 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
         val parent = destination.canonicalFile.parentFile ?: error("Invalid destination path.")
         require(parent.exists() || parent.mkdirs()) { "Could not create delivery directory." }
         require(inputs.none { it.canonicalFile == destination.canonicalFile }) { "Archive cannot overwrite an input file." }
-        val temp = File(parent, ".${destination.name}.part")
+        val safePrefix = destination.name.take(40).let { if (it.length >= 3) it else "delivery" }
+        // Unique sibling temp files prevent concurrent exports from truncating each other
+        // or deleting a pre-existing owner file with a predictable .part name.
+        val temp = File.createTempFile(".$safePrefix.", ".part", parent)
         val names = mutableListOf<String>()
         try {
-            ZipOutputStream(FileOutputStream(temp)).use { zip ->
+            FileOutputStream(temp).use { fileOutput ->
+                ZipOutputStream(fileOutput).use { zip ->
                 fun add(file: File, entryName: String) {
                     require(entryName !in names) { "Duplicate package entry." }
                     zip.putNextEntry(ZipEntry(entryName).apply { time = 0L })
@@ -70,10 +76,20 @@ class CreatorDeliveryPackager(private val maxPackageBytes: Long = 8L * 1024L * 1
                     val ext = file.extension.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "img"
                     add(file, "thumbnails/thumbnail-${index + 1}.$ext")
                 }
+                zip.finish()
+                zip.flush()
+                fileOutput.fd.sync()
+                }
             }
             require(temp.length() in 1..maxPackageBytes) { "Delivery archive is empty or exceeds the package size limit." }
             val hash = sha256(temp)
-            if (!temp.renameTo(destination)) throw IllegalStateException("Could not finalize delivery archive.")
+            try {
+                Files.move(temp.toPath(), destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Exception) {
+                // Same-directory fallback still publishes only the fully closed and verified ZIP.
+                Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
             return CreatorDeliveryPackageReceipt(destination, names.toList(), hash, destination.length())
         } catch (error: Exception) {
             temp.delete()
