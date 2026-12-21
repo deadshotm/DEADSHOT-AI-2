@@ -2,7 +2,7 @@ name: DEADSHOT AI - Universal Android CI
 
 on:
   push:
-    branches: [main, architecture/unified-master-brain, feature/android-native-screen-no-projector, chore/phase-one-audio-slimdown-audit]
+    branches: [main, architecture/unified-master-brain, feature/android-native-screen-no-projector, chore/phase-one-audio-slimdown-audit, fix/wakeword-audio-frame-queue]
     paths:
       - 'migration/source-snapshot/**'
       - 'migration/source-snapshot-binary/**'
