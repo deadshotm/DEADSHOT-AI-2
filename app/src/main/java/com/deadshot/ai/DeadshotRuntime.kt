@@ -146,18 +146,19 @@ class DeadshotRuntime(context: Context) {
                 engine = AndroidPlatformNarrationEngine(context.applicationContext)
             )
         )
-        val soundProfile = professionalSkillProfiles.first { it.id == "sound_designer" }
-        skillRegistry.register(
-            CreatorSoundDesignerSkill(
-                profile = soundProfile,
-                projectsRootDirectory = File(context.filesDir, "creator-projects")
-            )
-        )
-        val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
         val timelineStore = CreatorTimelineProjectStore(
             File(context.filesDir, "creator-media"),
             AndroidKeystoreCreatorProjectDataProtector()
         )
+        val soundProfile = professionalSkillProfiles.first { it.id == "sound_designer" }
+        skillRegistry.register(
+            CreatorSoundDesignerSkill(
+                profile = soundProfile,
+                projectsRootDirectory = File(context.filesDir, "creator-projects"),
+                timelineStore = timelineStore
+            )
+        )
+        val timelineProfile = professionalSkillProfiles.first { it.id == "creator_timeline_materializer" }
         skillRegistry.register(
             CreatorTimelineMaterializerSkill(
                 profile = timelineProfile,
