@@ -74,6 +74,7 @@ class CreatorMp4PreviewPipeline(
         audioTracks: List<CreatorAudioMixTrack>,
         destination: File,
         assetFrameProvider: CreatorTimelineAssetFrameProvider? = null,
+        maxOutputLongEdge: Int = PREVIEW_LONG_EDGE,
         onProgress: ((stage: String, completed: Long, total: Long) -> Unit)? = null
     ): CreatorPreviewArtifact = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
@@ -102,9 +103,10 @@ class CreatorMp4PreviewPipeline(
             "Preview output cannot overwrite an audio source file."
         }
 
+        require(maxOutputLongEdge in 480..1_920) { "Preview long-edge limit must be between 480 and 1920 pixels." }
         val proxyScale = minOf(
             1.0,
-            PREVIEW_LONG_EDGE.toDouble() / maxOf(project.canvas.width, project.canvas.height)
+            maxOutputLongEdge.toDouble() / maxOf(project.canvas.width, project.canvas.height)
         )
         val previewWidth = evenDimension((project.canvas.width * proxyScale).roundToInt())
         val previewHeight = evenDimension((project.canvas.height * proxyScale).roundToInt())
@@ -160,14 +162,15 @@ class CreatorMp4PreviewPipeline(
             }
 
             onProgress?.invoke("PREVIEW MASTER", 0L, mixed.dataBytes * 2L)
-            val mastered = CreatorPcmPeakMaster().normalizeToWav(
+            val mastered = CreatorPcmLoudnessMaster().masterToWav(
                 source = wav,
                 destination = masteredWav,
-                targetPeakDbfs = -1.0f,
+                targetLufs = -14.0,
+                truePeakCeilingDbtp = -1.0,
                 checkActive = { context.ensureActive() },
                 onProgress = { done, total -> onProgress?.invoke("PREVIEW MASTER", done, total) }
             )
-            require(mastered.peakAfter <= 0.90f) { "Peak mastering failed to keep the preview mix below the requested ceiling." }
+            require(mastered.after.truePeakDbtp <= -0.90) { "Preview mastering did not meet the requested true-peak ceiling." }
             val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
             require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
                 "Preview audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."

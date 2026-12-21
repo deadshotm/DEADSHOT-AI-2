@@ -102,6 +102,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
     val workflowScope = rememberCoroutineScope()
     val nav = rememberNavController()
     var studioPrompt by remember { mutableStateOf<String?>(null) }
+    var selectedConversationId by remember { mutableStateOf<String?>(null) }
     var requestVoiceOnChat by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val voicePreferences = remember(context) {
@@ -214,7 +215,9 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
         Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
         Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇")
+        Triple("Security", "security", "◇"),
+        Triple("Analytics", "analytics", "▥"),
+        Triple("Intel", "intel", "◈")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
@@ -275,7 +278,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("home") {
                 DeadshotHomeScreen(
                     runtime = runtime,
-                    onTalk = { requestVoiceOnChat = true; nav.navigate("chat") },
+                    onTalk = { selectedConversationId = java.util.UUID.randomUUID().toString(); requestVoiceOnChat = true; nav.navigate("chat") },
                     onSettings = { nav.navigate("security") },
                     onProviderSettings = { nav.navigate("ai-provider") },
                     onModelSettings = { nav.navigate("offline-model") }
@@ -289,22 +292,39 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     workflowScope = workflowScope,
                     onInitialPromptConsumed = { studioPrompt = null },
                     autoStartVoice = requestVoiceOnChat,
-                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false }
+                    onAutoStartVoiceConsumed = { requestVoiceOnChat = false },
+                    initialConversationId = selectedConversationId
                 )
             }
             composable("history") {
                 ConversationHistoryScreen(
                     onResumeProject = { projectId ->
                         studioPrompt = "RESUME SAVED CREATOR WORKFLOW $projectId"
+                        selectedConversationId = java.util.UUID.randomUUID().toString()
                         nav.navigate("chat") { launchSingleTop = true }
                     },
                     onPreviewProject = { projectId ->
                         nav.navigate("creator-preview/$projectId")
+                    },
+                    onOpenConversation = { conversationId ->
+                        selectedConversationId = conversationId
+                        nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onNewChat = {
+                        selectedConversationId = java.util.UUID.randomUUID().toString()
+                        requestVoiceOnChat = false
+                        nav.navigate("chat") { launchSingleTop = true }
                     }
                 )
             }
             composable("research-evidence") {
                 CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
+            }
+            composable("analytics") {
+                CreatorYouTubeAnalyticsScreen(runtime = runtime, onBack = { nav.popBackStack() })
+            }
+            composable("intel") {
+                CreatorContentIntelligenceScreen(runtime = runtime, onBack = { nav.popBackStack() })
             }
             composable("creator-preview/{projectId}") { entry ->
                 val projectId = entry.arguments?.getString("projectId").orEmpty()
@@ -342,6 +362,7 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                         appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
                         appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
                     }
+                    selectedConversationId = java.util.UUID.randomUUID().toString()
                     nav.navigate("chat") { launchSingleTop = true }
                 }
             }

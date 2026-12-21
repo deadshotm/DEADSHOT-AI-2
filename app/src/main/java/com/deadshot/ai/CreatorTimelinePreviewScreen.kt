@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.deadshot.ai.core.media.CreatorAudioMixTrack
 import com.deadshot.ai.core.media.CreatorPcmWavReader
+import com.deadshot.ai.core.media.CreatorCompressedAudioDecoder
+import com.deadshot.ai.core.media.CreatorShortsThumbnailAutomation
 import com.deadshot.ai.core.media.CreatorAndroidAssetFrameProvider
 import com.deadshot.ai.core.media.CreatorResearchEvidenceLedger
 import com.deadshot.ai.core.media.CreatorResearchEvidence
@@ -72,11 +74,24 @@ import com.deadshot.ai.core.media.CreatorTimelineTrustContext
 import com.deadshot.ai.core.media.CreatorTimelineTrack
 import com.deadshot.ai.core.media.CreatorTimelineValidator
 import com.deadshot.ai.core.workflow.AndroidKeystoreCreatorProjectDataProtector
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJobStore
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishJob
+import com.deadshot.ai.core.workflow.CreatorYouTubePublishApproval
+import com.deadshot.ai.core.workflow.CreatorYouTubeVisibility
+import com.deadshot.ai.core.workflow.CreatorYouTubeMetadataDraftFactory
+import com.deadshot.ai.core.workflow.sha256
+import com.deadshot.ai.core.workflow.CreatorYouTubeUploadWorker
+import com.deadshot.ai.core.workflow.CreatorDeliveryInput
+import com.deadshot.ai.core.workflow.CreatorDeliveryPackager
+import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -158,6 +173,10 @@ fun CreatorTimelinePreviewScreen(
     var licenseEvidenceText by remember(projectId) { mutableStateOf("") }
     var assetDescriptionText by remember(projectId) { mutableStateOf("") }
     var finalFile by remember(projectId) { mutableStateOf<File?>(null) }
+    var shortFiles by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var thumbnailFiles by remember(projectId) { mutableStateOf<List<File>>(emptyList()) }
+    var metadataFile by remember(projectId) { mutableStateOf<File?>(null) }
+    var deliveryZip by remember(projectId) { mutableStateOf<File?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var reviewed by remember(projectId) { mutableStateOf(false) }
     var stage by remember(projectId) { mutableStateOf("Loading saved timeline…") }
@@ -201,6 +220,13 @@ fun CreatorTimelinePreviewScreen(
         narrationVoice = narrationManifest?.voiceName.orEmpty()
         artifact = loaded.artifact
         finalFile = loaded.finalExport?.file
+        val deliveryDirectory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+        shortFiles = (1..3).map { File(deliveryDirectory, "short-${it.toString().padStart(2, '0')}.mp4") }.filter { it.isFile && it.length() > 0L }
+        thumbnailFiles = deliveryDirectory.listFiles()?.filter {
+            it.isFile && it.name.matches(Regex("thumbnail-[0-9]{2}\\.jpg")) && it.length() > 0L
+        }?.sortedBy { it.name }.orEmpty()
+        metadataFile = File(deliveryDirectory, "Creator-Metadata.txt").takeIf { it.isFile && it.length() > 0L }
+        deliveryZip = File(deliveryDirectory, "final-delivery.zip").takeIf { it.isFile && it.length() > 0L }
         approval = loaded.approval
         trust = loaded.trust
         evidenceRecords = loaded.evidence
@@ -295,6 +321,10 @@ fun CreatorTimelinePreviewScreen(
                             "video/mp4" -> "mp4"
                             "video/webm" -> "webm"
                             "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+                            "audio/mpeg", "audio/mp3" -> "mp3"
+                            "audio/aac" -> "aac"
+                            "audio/mp4", "audio/x-m4a" -> "m4a"
+                            "audio/flac", "audio/x-flac" -> "flac"
                             else -> throw IllegalArgumentException("Unsupported media type: ${mime ?: "unknown"}")
                         }
                         val temporary = File.createTempFile("deadshot-import-", ".$extension", context.cacheDir)
@@ -302,11 +332,32 @@ fun CreatorTimelinePreviewScreen(
                             val input = context.contentResolver.openInputStream(uri)
                                 ?: throw IllegalStateException("Selected media could not be opened.")
                             input.use { source -> FileOutputStream(temporary).use { target -> source.copyTo(target); target.fd.sync() } }
-                            assetLibrary.importAsset(
-                                source = temporary,
-                                id = "asset-${System.currentTimeMillis()}",
-                                sourceReference = "${assetDescriptionText.trim()} | selected source URI: $uri"
-                            )
+                            val activeContext = currentCoroutineContext()
+                            val compressed = extension in setOf("mp3", "aac", "m4a", "flac")
+                            val decodedWav = if (compressed) {
+                                val decoded = File.createTempFile("deadshot-decoded-", ".wav", context.cacheDir).also { it.delete() }
+                                try {
+                                    CreatorCompressedAudioDecoder().decodeToWav(
+                                        source = temporary,
+                                        destination = decoded,
+                                        declaredMime = mime ?: "application/octet-stream",
+                                        checkActive = { activeContext.ensureActive() }
+                                    )
+                                } catch (failure: Exception) {
+                                    decoded.delete()
+                                    throw failure
+                                }
+                                decoded
+                            } else null
+                            try {
+                                assetLibrary.importAsset(
+                                    source = decodedWav ?: temporary,
+                                    id = "asset-${System.currentTimeMillis()}",
+                                    sourceReference = "${assetDescriptionText.trim()} | original MIME: ${mime ?: "unknown"} | selected source URI: $uri"
+                                )
+                            } finally {
+                                decodedWav?.delete()
+                            }
                         } finally { temporary.delete() }
                     }
                     assetRecords = withContext(Dispatchers.IO) { assetLibrary.listRecords() }
@@ -679,6 +730,10 @@ fun CreatorTimelinePreviewScreen(
                     )
                 }
                 finalFile = savedFinal.file
+                shortFiles = emptyList()
+                thumbnailFiles = emptyList()
+                metadataFile = null
+                deliveryZip = null
                 stage = "Final MP4 passed independent media QA · ${savedFinal.qaChecks.size} checks · SHA-256 ${savedFinal.sha256.take(16)}…"
                 progress = 1f
             } catch (cancelled: CancellationException) {
@@ -692,6 +747,98 @@ fun CreatorTimelinePreviewScreen(
             }
         }
     }
+
+    fun generateShortsAndThumbnails() {
+        val selected = project ?: return
+        if (finalFile?.isFile != true) { errorMessage = "Render and independently verify the long-form documentary first."; return }
+        if (busy) return
+        busy = true
+        errorMessage = ""
+        stage = "Preparing three vertical Shorts and five thumbnail options…"
+        progress = 0f
+        renderJob?.cancel()
+        renderJob = scope.launch {
+            val activeContext = currentCoroutineContext()
+            val frameProvider = CreatorAndroidAssetFrameProvider(assetLibrary)
+            try {
+                val outputDirectory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+                if (!outputDirectory.exists() && !outputDirectory.mkdirs()) throw IllegalStateException("Could not create the private delivery-assets directory.")
+                val allAudioTracks = withContext(Dispatchers.IO) {
+                    narrationTracks + CreatorTimelineAudioTrackResolver.resolve(selected, assetLibrary).map { it.track }
+                }
+                val generated = withContext(Dispatchers.IO) {
+                    CreatorShortsThumbnailAutomation().generate(
+                        project = selected,
+                        trust = trust,
+                        audioTracks = allAudioTracks,
+                        evidence = evidenceRecords,
+                        outputDirectory = outputDirectory,
+                        assetFrameProvider = frameProvider,
+                        shortCount = 3,
+                        thumbnailCount = 5,
+                        checkActive = { activeContext.ensureActive() },
+                        onProgress = { label, completed, total ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                stage = label
+                                progress = if (total > 0L) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
+                        }
+                    )
+                }
+                shortFiles = generated.shortVideos
+                thumbnailFiles = generated.thumbnails
+                metadataFile = generated.metadataText
+                deliveryZip = null
+                stage = "Generated exactly three Shorts, five thumbnail options and metadata/references TXT."
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Shorts/thumbnail generation cancelled. Completed files have been preserved."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Shorts/thumbnail generation failed."
+                stage = "Delivery asset generation blocked or failed."
+            } finally {
+                frameProvider.close()
+                busy = false
+            }
+        }
+    }
+
+    fun buildDeliveryZip() {
+        val documentary = finalFile?.takeIf { it.isFile } ?: return
+        val shorts = shortFiles.filter { it.isFile && it.length() > 0L }
+        val thumbnails = thumbnailFiles.filter { it.isFile && it.length() > 0L }
+        val metadata = metadataFile?.takeIf { it.isFile && it.length() > 0L }
+        if (shorts.size != 3 || thumbnails.size !in setOf(3, 5) || metadata == null) {
+            errorMessage = "Delivery ZIP requires the final documentary, exactly three Shorts, one metadata TXT and three or five thumbnails."
+            return
+        }
+        if (busy) return
+        busy = true
+        errorMessage = ""
+        stage = "Building and verifying the exact delivery ZIP…"
+        renderJob = scope.launch {
+            try {
+                val directory = File(context.filesDir, "creator-projects/$projectId/generated/delivery")
+                val result = CreatorDeliveryPackager().packageDelivery(
+                    CreatorDeliveryInput(documentary, shorts, metadata, thumbnails),
+                    File(directory, "final-delivery.zip")
+                )
+                deliveryZip = result.archive
+                stage = "Verified delivery ZIP · ${result.entryNames.size} files · SHA-256 ${result.archiveSha256.take(16)}…"
+                progress = 1f
+            } catch (cancelled: CancellationException) {
+                stage = "Delivery ZIP creation cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                errorMessage = failure.message ?: "Delivery ZIP verification failed."
+                stage = "Delivery packaging blocked or failed."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
 
     androidx.compose.runtime.DisposableEffect(videoView) {
         onDispose {
@@ -745,7 +892,7 @@ fun CreatorTimelinePreviewScreen(
                 supportingText = { Text("Describe the imported media and its source. Only import material you are allowed to use; do not enter passwords or private data.") }
             )
             OutlinedButton(
-                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm", "audio/wav")) },
+                onClick = { assetPicker.launch(arrayOf("video/mp4", "video/webm", "audio/wav", "audio/mpeg", "audio/aac", "audio/mp4", "audio/flac", "audio/x-flac")) },
                 enabled = !busy && assetDescriptionText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1053,17 +1200,51 @@ fun CreatorTimelinePreviewScreen(
                 warning = false
             )
         }
+
+        finalFile?.takeIf { it.isFile }?.let { file ->
+            projectValue?.let { project -> CreatorYouTubePublishPanel(project, evidenceRecords, file) }
+        }
+        finalFile?.takeIf { it.isFile }?.let {
+            StatusPanel(
+                title = "SHORTS & THUMBNAILS · ${shortFiles.size}/3 SHORTS · ${thumbnailFiles.size} THUMBNAILS",
+                body = metadataFile?.let { "Metadata/references: ${it.name} · ${it.length() / 1024L} KiB" }
+                    ?: "Generate three vertical Shorts, three or five thumbnail options and the metadata/references TXT.",
+                warning = shortFiles.size != 3 || thumbnailFiles.size !in setOf(3, 5) || metadataFile?.isFile != true
+            )
+            Button(
+                onClick = ::generateShortsAndThumbnails,
+                enabled = !busy && projectValue != null && narrationTracks.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+            ) { Text(if (busy) "GENERATING DELIVERY ASSETS…" else "GENERATE 3 SHORTS + 5 THUMBNAILS") }
+            Button(
+                onClick = ::buildDeliveryZip,
+                enabled = !busy && shortFiles.count { it.isFile } == 3 &&
+                    thumbnailFiles.count { it.isFile } in setOf(3, 5) && metadataFile?.isFile == true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF286B52))
+            ) { Text("BUILD & VERIFY FINAL DELIVERY ZIP") }
+            deliveryZip?.takeIf { it.isFile }?.let { zip ->
+                StatusPanel(
+                    title = "FINAL DELIVERY ZIP VERIFIED",
+                    body = "${zip.name} · ${zip.length() / (1024L * 1024L)} MiB · final documentary + 3 Shorts + metadata TXT + ${thumbnailFiles.size} thumbnails.",
+                    warning = false
+                )
+            }
+        }
         StatusPanel(
             title = "YOUTUBE PUBLISHING · APPROVAL REQUIRED",
-            body = if (finalFile?.isFile == true) {
-                "Final documentary is ready locally and passed independent media QA. The delivery ZIP is still on hold until exactly three separately rendered Shorts, one metadata/references TXT and three or five thumbnail files are generated and validated. YouTube upload remains a separate owner-approved action."
+            body = if (deliveryZip?.isFile == true) {
+                "The final documentary, exactly three Shorts, metadata/references TXT and ${thumbnailFiles.size} thumbnails are packaged in a verified delivery ZIP. YouTube upload remains a separate owner-approved action."
+            } else if (finalFile?.isFile == true) {
+                "Final documentary passed independent media QA. Generate and verify the three Shorts, metadata/references TXT and thumbnail options to unlock the exact delivery ZIP. YouTube upload remains a separate owner-approved action."
             } else {
                 "After final render and independent QA, the system must still generate and validate the three Shorts, metadata/references TXT and thumbnail options before the exact delivery ZIP can be built. Upload and publication must wait for your explicit approval."
             },
             warning = true
         )
         Text(
-            "Preview/export currently use verified narration WAV only. Visual footage needs a trusted asset decoder and cleared source IDs; material claims need host-verified evidence. This screen never invents those inputs.",
+            "Preview/export use verified narration and trusted asset IDs. MP3/AAC/FLAC sources are decoded to PCM WAV before mixing; factual claims and commercial rights still require reviewed evidence. This screen never invents those inputs.",
             color = PreviewMuted,
             fontSize = 10.sp
         )
@@ -1086,4 +1267,126 @@ private fun StatusPanel(title: String, body: String, warning: Boolean) {
 @Composable
 private fun TextButtonCompat(onClick: () -> Unit, label: String) {
     OutlinedButton(onClick = onClick) { Text(label) }
+}
+
+@Composable
+private fun CreatorYouTubePublishPanel(
+    project: CreatorTimelineProject,
+    evidence: List<CreatorResearchEvidence>,
+    videoFile: File
+) {
+    val context = LocalContext.current
+    val store = remember(context) {
+        CreatorYouTubePublishJobStore(
+            File(context.filesDir, "creator-projects"),
+            AndroidKeystoreCreatorProjectDataProtector()
+        )
+    }
+    val draft = remember(project.id, videoFile.absolutePath, evidence.size) {
+        CreatorYouTubeMetadataDraftFactory.create(
+            project = project,
+            evidence = evidence,
+            language = "en",
+            categoryId = "27",
+            madeForKids = false
+        )
+    }
+    var title by remember(project.id, videoFile.absolutePath) { mutableStateOf(draft.title) }
+    var description by remember(project.id, videoFile.absolutePath) { mutableStateOf(draft.description) }
+    var madeForKids by remember(project.id, videoFile.absolutePath) { mutableStateOf(false) }
+    var ownerApproved by remember(project.id, videoFile.absolutePath) { mutableStateOf(false) }
+    var status by remember(project.id, videoFile.absolutePath) { mutableStateOf("Review the exact metadata and approve a PRIVATE upload.") }
+    var error by remember(project.id, videoFile.absolutePath) { mutableStateOf("") }
+
+    StatusPanel(
+        title = "YOUTUBE PRIVATE UPLOAD · OWNER APPROVAL",
+        body = "This queues the exact final MP4 and reviewed metadata for a PRIVATE upload. Public release, scheduling and visibility changes are not automatic.",
+        warning = false
+    )
+    OutlinedTextField(
+        value = title,
+        onValueChange = { title = it; ownerApproved = false },
+        label = { Text("YouTube title · max 100 characters") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedTextField(
+        value = description,
+        onValueChange = { description = it; ownerApproved = false },
+        label = { Text("YouTube description · references and chapters included") },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 5
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = madeForKids, onCheckedChange = { madeForKids = it; ownerApproved = false })
+        Text("This video is made for kids", color = PreviewText, fontSize = 11.sp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = ownerApproved, onCheckedChange = { ownerApproved = it })
+        Text("I reviewed this exact MP4 and metadata and approve uploading it as PRIVATE.", color = PreviewText, fontSize = 11.sp)
+    }
+    Button(
+        onClick = {
+            error = ""
+            try {
+                require(ownerApproved) { "Explicit owner approval is required before upload." }
+                require(videoFile.isFile && videoFile.canRead() && videoFile.length() > 0L) {
+                    "The final MP4 is missing or unreadable."
+                }
+                val metadata = draft.copy(
+                    title = title.trim(),
+                    description = description.trim(),
+                    madeForKids = madeForKids
+                )
+                val validation = metadata.validate()
+                require(validation.isEmpty()) { validation.joinToString(" ") }
+                val videoHash = creatorPublishFileSha256(videoFile)
+                val metadataHash = metadata.sha256()
+                val jobId = "yt-" + UUID.randomUUID().toString()
+                store.saveDraft(
+                    CreatorYouTubePublishJob(
+                        id = jobId,
+                        projectId = project.id,
+                        videoPath = videoFile.canonicalPath,
+                        videoSha256 = videoHash,
+                        metadata = metadata,
+                        metadataSha256 = metadataHash,
+                        visibility = CreatorYouTubeVisibility.PRIVATE
+                    )
+                )
+                store.approve(
+                    jobId,
+                    CreatorYouTubePublishApproval(
+                        videoSha256 = videoHash,
+                        metadataSha256 = metadataHash,
+                        visibility = CreatorYouTubeVisibility.PRIVATE,
+                        approvedAtEpochMillis = System.currentTimeMillis(),
+                        ownerConfirmed = true
+                    )
+                )
+                CreatorYouTubeUploadWorker.enqueue(context, jobId)
+                ownerApproved = false
+                status = "PRIVATE upload queued. WorkManager will resume it after process death or network recovery. Job: $jobId"
+            } catch (failure: Exception) {
+                error = failure.message ?: "Could not queue the approved YouTube upload."
+            }
+        },
+        enabled = ownerApproved,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = PreviewAccent)
+    ) { Text("APPROVE & QUEUE PRIVATE YOUTUBE UPLOAD") }
+    Text(status, color = PreviewMuted, fontSize = 10.sp)
+    if (error.isNotBlank()) StatusPanel(title = "UPLOAD NOT QUEUED", body = error, warning = true)
+}
+
+private fun creatorPublishFileSha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }

@@ -37,7 +37,9 @@ data class CreatorMp4ExportResult(
     val audioPeakDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioRmsDbfs: Float = Float.NEGATIVE_INFINITY,
     val audioClippedSamples: Long = 0L,
-    val audioSilentFrames: Long = 0L
+    val audioSilentFrames: Long = 0L,
+    val audioIntegratedLufs: Double = Double.NEGATIVE_INFINITY,
+    val audioTruePeakDbtp: Double = Double.NEGATIVE_INFINITY
 )
 
 /**
@@ -167,12 +169,13 @@ class CreatorMp4ExportPipeline(
             }
 
             onProgress?.invoke("AUDIO MASTER", 0L, mixResult.dataBytes * 2L)
-            val mastered = CreatorPcmPeakMaster().normalizeToWav(
-                source = audioWav, destination = masteredWav, targetPeakDbfs = -1.0f,
+            val mastered = CreatorPcmLoudnessMaster().masterToWav(
+                source = audioWav, destination = masteredWav, targetLufs = -14.0,
+                truePeakCeilingDbtp = -1.0,
                 checkActive = { context.ensureActive() },
                 onProgress = { completed, total -> onProgress?.invoke("AUDIO MASTER", completed, total) }
             )
-            require(mastered.peakAfter <= 0.90f) { "Final audio peak mastering did not meet the requested ceiling." }
+            require(mastered.after.truePeakDbtp <= -0.90) { "Final audio true-peak mastering did not meet the requested ceiling." }
             val audioQc = CreatorPcmAudioAnalyzer().analyze(masteredWav) { context.ensureActive() }
             require(audioQc.clippedSampleCount == 0L && audioQc.samplePeak <= 0.90f) {
                 "Final audio QC failed: clipped=${audioQc.clippedSampleCount}, peak=${audioQc.peakDbfs} dBFS."
@@ -260,7 +263,9 @@ class CreatorMp4ExportPipeline(
                 audioPeakDbfs = audioQc.peakDbfs,
                 audioRmsDbfs = audioQc.rmsDbfs,
                 audioClippedSamples = audioQc.clippedSampleCount,
-                audioSilentFrames = audioQc.silentFrameCount
+                audioSilentFrames = audioQc.silentFrameCount,
+                audioIntegratedLufs = mastered.after.integratedLufs,
+                audioTruePeakDbtp = mastered.after.truePeakDbtp
             )
             onProgress?.invoke("COMPLETE", 1L, 1L)
             result

@@ -42,10 +42,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.deadshot.ai.core.research.OpenScholarlyResearchRepository
+import com.deadshot.ai.core.research.CreatorLiveIntelligenceRepository
 
 /** Wires the local text Master Brain, local memory/knowledge, optional Gemini Cloud and shared audio intelligence. */
 class DeadshotRuntime(context: Context) {
     val configuration = GeminiConfigurationStore(context.applicationContext)
+    val liveIntelligence = CreatorLiveIntelligenceRepository()
     val youtubeOAuthSession = GoogleYouTubeOAuthSession(context.applicationContext)
     val youtubePublishJobStore = CreatorYouTubePublishJobStore(
         File(context.filesDir, "creator-projects"),

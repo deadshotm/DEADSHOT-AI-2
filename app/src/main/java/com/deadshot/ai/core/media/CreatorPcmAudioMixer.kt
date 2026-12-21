@@ -22,7 +22,8 @@ data class CreatorAudioMixTrack(
     val fadeInFrames: Long = 0L,
     val fadeOutFrames: Long = 0L,
     /** Optional source-duration cap, measured in output sample frames. */
-    val maxDurationFrames: Long? = null
+    val maxDurationFrames: Long? = null,
+    val sourceStartFrame: Long = 0L
 )
 
 data class CreatorPcmWavFormat(
@@ -223,8 +224,8 @@ class CreatorPcmAudioMixer {
         tracks.forEach { track ->
             require(track.file.isFile && track.file.canRead()) { "Audio source is missing or unreadable." }
             require(track.startFrame >= 0L && track.fadeInFrames >= 0L && track.fadeOutFrames >= 0L &&
-                (track.maxDurationFrames == null || track.maxDurationFrames > 0L)) {
-                "Audio offsets and fade durations cannot be negative."
+                (track.maxDurationFrames == null || track.maxDurationFrames > 0L) && track.sourceStartFrame >= 0L) {
+                "Audio offsets, source offsets and fade durations cannot be negative."
             }
             require(track.gain.isFinite() && track.gain in 0f..4f) {
                 "Track gain must be a finite value between 0 and 4."
@@ -304,7 +305,7 @@ class CreatorPcmAudioMixer {
 
                                 for (channel in 0 until outputChannels) {
                                     val sample = interpolatedSample(
-                                        reader, relativeFrame, outputSampleRate, channel, outputChannels
+                                        reader, relativeFrame, track.sourceStartFrame, outputSampleRate, channel, outputChannels
                                     )
                                     val offset = localFrame * outputChannels + channel
                                     mixed[offset] += sample * gain
@@ -364,8 +365,9 @@ class CreatorPcmAudioMixer {
         track: CreatorAudioMixTrack,
         outputRate: Int
     ): Long {
+        val remainingSourceFrames = (reader.format.frameCount - track.sourceStartFrame).coerceAtLeast(0L)
         val natural = ceil(
-            reader.format.frameCount.toDouble() * outputRate / reader.format.sampleRate
+            remainingSourceFrames.toDouble() * outputRate / reader.format.sampleRate
         ).toLong()
         return track.maxDurationFrames?.let { min(natural, it) } ?: natural
     }
@@ -373,11 +375,12 @@ class CreatorPcmAudioMixer {
     private fun interpolatedSample(
         reader: CreatorPcmWavReader,
         outputFrame: Long,
+        sourceStartFrame: Long,
         outputRate: Int,
         outputChannel: Int,
         outputChannels: Int
     ): Float {
-        val sourcePosition = outputFrame.toDouble() * reader.format.sampleRate / outputRate
+        val sourcePosition = sourceStartFrame.toDouble() + outputFrame.toDouble() * reader.format.sampleRate / outputRate
         val first = floor(sourcePosition).toLong()
         val fraction = (sourcePosition - first).toFloat()
         val next = min(first + 1L, reader.format.frameCount - 1L)

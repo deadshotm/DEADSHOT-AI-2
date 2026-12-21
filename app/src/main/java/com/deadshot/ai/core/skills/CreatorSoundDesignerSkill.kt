@@ -7,7 +7,7 @@ import com.deadshot.ai.core.media.CreatorAudioRole
 import com.deadshot.ai.core.media.CreatorNarrationManifestLoader
 import com.deadshot.ai.core.media.CreatorPcmAudioAnalyzer
 import com.deadshot.ai.core.media.CreatorPcmAudioMixer
-import com.deadshot.ai.core.media.CreatorPcmPeakMaster
+import com.deadshot.ai.core.media.CreatorPcmLoudnessMaster
 import com.deadshot.ai.core.media.CreatorPcmWavReader
 import com.deadshot.ai.core.media.CreatorTimelineProjectStore
 import com.deadshot.ai.core.media.CreatorTrustedAssetLibrary
@@ -21,7 +21,7 @@ import java.security.MessageDigest
  * Music/ambience/SFX are sourced only from timeline clips and the trusted asset registry.
  * Every external stem must be a SHA-256 verified WAV with explicit commercial licence evidence.
  * The mixer applies conservative role gains, timeline fades and narration-aware music ducking.
- * This is peak mastering, not LUFS/true-peak mastering; listening QC remains required.
+ * Mastering applies BS.1770 K-weighted integrated loudness targeting and 4x true-peak constrained static gain; listening QC remains required.
  */
 class CreatorSoundDesignerSkill(
     private val profile: ProfessionalSkillProfile,
@@ -72,11 +72,12 @@ class CreatorSoundDesignerSkill(
             outputDirectory,
             if (hasLicensedStems) "soundtrack-master.wav" else "narration-master.wav"
         )
-        val mastering = CreatorPcmPeakMaster().normalizeToWav(
+        val mastering = CreatorPcmLoudnessMaster().masterToWav(
             source = result.output,
             destination = masteredOutput,
-            targetPeakDbfs = -1.0f,
-            maxGain = 4.0f
+            targetLufs = -14.0,
+            truePeakCeilingDbtp = -1.0,
+            maxGainDb = 12.0
         )
         val analysis = CreatorPcmAudioAnalyzer().analyze(masteredOutput)
         require(analysis.clippedSampleCount == 0L) {
@@ -94,7 +95,9 @@ class CreatorSoundDesignerSkill(
                 appendLine("Duration: ${result.durationMillis} ms")
                 appendLine("Frames: ${result.frameCount}")
                 appendLine("Bytes: ${masteredOutput.length()}")
-                appendLine("Peak before: ${mastering.peakBefore}; peak after: ${mastering.peakAfter}; applied gain: ${mastering.appliedGain}")
+                appendLine("Integrated loudness: ${mastering.before.integratedLufs} → ${mastering.after.integratedLufs} LUFS")
+                appendLine("True peak: ${mastering.before.truePeakDbtp} → ${mastering.after.truePeakDbtp} dBTP; ceiling ${mastering.truePeakCeilingDbtp} dBTP")
+                appendLine("Static gain: ${mastering.appliedGainDb} dB; LUFS target peak-limited: ${mastering.loudnessTargetLimitedByPeak}")
                 appendLine("Measured peak: ${analysis.peakDbfs} dBFS; RMS: ${analysis.rmsDbfs} dBFS; clipped samples: ${analysis.clippedSampleCount}")
                 appendLine("SHA-256: $digest")
                 appendLine("Verified narration chunks mixed: ${manifest.chunks.size}")
@@ -113,7 +116,7 @@ class CreatorSoundDesignerSkill(
                     appendLine("Role defaults: music 0.22, ambience 0.30, SFX 0.40 × owner audioGain; music is ducked while narration is active.")
                     appendLine("Rights status: every attached external WAV passed the trusted asset registry's SHA-256 and commercial-licence evidence checks.")
                 }
-                append("This is a peak-mastered PCM mix, not LUFS/true-peak mastering; audition and final listening QC are still required.")
+                append("Integrated loudness and 4x true-peak checks are applied; this static-gain master is not a look-ahead limiter or compressor. Audition and final listening QC are still required.")
             }
         )
     } catch (cancelled: CancellationException) {

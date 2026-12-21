@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 /** Google Identity OAuth session. Access tokens remain in memory; no refresh token or client secret is stored on-device. */
 class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     private val appContext = context.applicationContext
+    private val consentPreferences = appContext.getSharedPreferences("deadshot_youtube_oauth_consent", Context.MODE_PRIVATE)
     @Volatile private var token: String? = null
     @Volatile private var connected: Boolean = false
     @Volatile private var scopes: Set<String> = emptySet()
@@ -22,6 +23,15 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
 
     val connectedState = androidx.compose.runtime.mutableStateOf(false)
     val statusState = androidx.compose.runtime.mutableStateOf("NOT CONNECTED")
+
+    init {
+        // Persist consent scope names only (never access/refresh tokens). This lets a
+        // WorkManager process re-request a short-lived token silently after process death.
+        scopes = consentPreferences.getStringSet(PREF_GRANTED_SCOPES, emptySet()).orEmpty().toSet()
+        connected = scopes.contains(SCOPE_YOUTUBE_READ)
+        connectedState.value = connected
+        statusState.value = if (connected) "CONSENT REMEMBERED · TOKEN WILL BE REFRESHED WHEN NEEDED" else "NOT CONNECTED"
+    }
 
     fun beginAuthorization(activity: Activity, launcher: ActivityResultLauncher<IntentSenderRequest>) {
         statusState.value = "REQUESTING GOOGLE PERMISSION"
@@ -75,6 +85,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
         tokenExpiresAtMillis = 0L
         connectedState.value = false
         connected = false
+        consentPreferences.edit().remove(PREF_GRANTED_SCOPES).apply()
         statusState.value = "NOT CONNECTED"
     }
 
@@ -97,6 +108,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
 
     private fun accept(accessToken: String?, grantedScopes: List<String>?) {
         val granted = grantedScopes.orEmpty().toSet()
+        consentPreferences.edit().putStringSet(PREF_GRANTED_SCOPES, granted.toSet()).apply()
         val received = accessToken?.takeIf(String::isNotBlank)
         if (received == null || SCOPE_YOUTUBE_READ !in granted) {
             token = null
@@ -123,6 +135,7 @@ class GoogleYouTubeOAuthSession(context: Context) : CreatorYouTubeOAuthSession {
     private companion object {
         const val SCOPE_YOUTUBE_READ = "https://www.googleapis.com/auth/youtube.readonly"
         const val TOKEN_LIFETIME_MILLIS = 55L * 60L * 1000L
+        const val PREF_GRANTED_SCOPES = "granted_scope_names"
         val REQUESTED_SCOPES = listOf(
             Scope(SCOPE_YOUTUBE_READ),
             Scope("https://www.googleapis.com/auth/youtube.upload"),
