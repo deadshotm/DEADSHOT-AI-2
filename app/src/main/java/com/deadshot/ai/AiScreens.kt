@@ -1342,21 +1342,27 @@ fun AssistantChatScreen(
 @Composable
 fun ConversationHistoryScreen(
     onResumeProject: (String) -> Unit = {},
-    onPreviewProject: (String) -> Unit = {}
+    onPreviewProject: (String) -> Unit = {},
+    onOpenConversation: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val memoryStore = remember(context) { EncryptedMemoryStore(context.applicationContext) }
     val taskJournal = remember(context) { EncryptedTaskExecutionJournal(context.applicationContext) }
     val projectStore = remember(context) { CreatorProjectHistoryStore(File(context.filesDir, "creator-history"), AndroidKeystoreCreatorProjectDataProtector()) }
+    val chatStore = remember(context) { EncryptedChatHistoryStore(File(context.filesDir, "chat-history"), AndroidKeystoreCreatorProjectDataProtector("deadshot.chat.history.aes.v1")) }
     val projectLifecycle = remember(context) { CreatorProjectLifecycleManager(context.filesDir, projectStore) }
     val mediaArtifactStore = remember(context) { CreatorPreviewArtifactStore(File(context.filesDir, "creator-projects"), AndroidKeystoreCreatorProjectDataProtector()) }
     val entries = remember { mutableStateListOf<MemoryEntry>() }
+    val conversations = remember { mutableStateListOf<ChatConversation>() }
     val taskEntries = remember { mutableStateListOf<TaskJournalEntry>() }
     val projects = remember { mutableStateListOf<CreatorProjectRecord>() }
     val versions = remember { mutableStateListOf<com.deadshot.ai.core.workflow.CreatorProjectVersion>() }
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var showProjects by remember { mutableStateOf(false) }
+    var conversationFilter by remember { mutableStateOf("ACTIVE") }
+    var conversationSearch by remember { mutableStateOf("") }
+    var confirmPermanentChatDelete by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmPermanentDelete by remember { mutableStateOf<String?>(null) }
     var selectedVersionProject by remember { mutableStateOf<String?>(null) }
@@ -1373,15 +1379,18 @@ fun ConversationHistoryScreen(
         val memoryResult = runCatchingCancellable { withContext(Dispatchers.IO) { memoryStore.list() } }
         val taskResult = runCatchingCancellable { withContext(Dispatchers.IO) { taskJournal.list() } }
         val projectResult = runCatchingCancellable { withContext(Dispatchers.IO) { projectStore.list(includeArchived = true, includeDeleted = true) } }
+        val chatResult = runCatchingCancellable { withContext(Dispatchers.IO) { chatStore.list(includeArchived = true, includeDeleted = true) } }
         entries.clear()
         entries.addAll(memoryResult.getOrDefault(emptyList()))
         taskEntries.clear()
         taskEntries.addAll(taskResult.getOrDefault(emptyList()))
         projects.clear()
         projects.addAll(projectResult.getOrDefault(emptyList()))
+        conversations.clear()
+        conversations.addAll(chatResult.getOrDefault(emptyList()))
         loading = false
-        if (memoryResult.isFailure || taskResult.isFailure || projectResult.isFailure) {
-            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: taskResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: "storage error")
+        if (memoryResult.isFailure || taskResult.isFailure || projectResult.isFailure || chatResult.isFailure) {
+            status = "History load error: " + (memoryResult.exceptionOrNull()?.message ?: taskResult.exceptionOrNull()?.message ?: projectResult.exceptionOrNull()?.message ?: chatResult.exceptionOrNull()?.message ?: "storage error")
         }
     }
 
@@ -1538,7 +1547,7 @@ fun ConversationHistoryScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("HISTORY", color = AiText, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                Text("Conversations and Creator projects · stored locally", color = AiMuted, fontSize = 10.sp)
+                Text("Encrypted local chat and Creator project history", color = AiMuted, fontSize = 10.sp)
             }
             TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("REFRESH") }
         }
