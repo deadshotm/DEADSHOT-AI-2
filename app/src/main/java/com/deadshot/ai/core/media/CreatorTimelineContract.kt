@@ -72,7 +72,12 @@ data class CreatorTimelineClip(
     val attribution: String? = null,
     /** Visible on-canvas copy; never inferred from internal claim or asset IDs. */
     val headlineText: String? = null,
-    val supportingText: String? = null
+    val supportingText: String? = null,
+    /** Owner-adjustable linear gain for timeline audio tracks, before the safe role mix level. */
+    val audioGain: Float = 1f,
+    /** Audio fades use timeline video frames and are converted to output sample frames by Sound Designer. */
+    val audioFadeInFrames: Long = 0L,
+    val audioFadeOutFrames: Long = 0L
 )
 
 enum class CreatorChartType { LINE, BAR }
@@ -260,6 +265,24 @@ object CreatorTimelineValidator {
         }
 
         project.clips.forEach { clip ->
+            val totalAudioFade = runCatching {
+                Math.addExact(clip.audioFadeInFrames, clip.audioFadeOutFrames)
+            }.getOrDefault(Long.MAX_VALUE)
+            if (!clip.audioGain.isFinite() || clip.audioGain !in 0f..4f) {
+                blocker("AUDIO_GAIN_INVALID", clip.id, "Audio gain must be finite and between 0 and 4.")
+            }
+            if (clip.audioFadeInFrames < 0L || clip.audioFadeOutFrames < 0L ||
+                clip.audioFadeInFrames > clip.durationFrames ||
+                clip.audioFadeOutFrames > clip.durationFrames ||
+                totalAudioFade > clip.durationFrames
+            ) {
+                blocker("AUDIO_FADE_RANGE_INVALID", clip.id, "Audio fades must be non-negative, non-overlapping and fit inside the clip duration.")
+            }
+            if (!clip.track.isAudio &&
+                (clip.audioGain != 1f || clip.audioFadeInFrames != 0L || clip.audioFadeOutFrames != 0L)
+            ) {
+                blocker("AUDIO_MIX_FIELDS_ON_NON_AUDIO", clip.id, "Audio gain/fade controls are only valid on audio tracks.")
+            }
             if ((clip.headlineText?.length ?: 0) > 160) {
                 blocker("CLIP_HEADLINE_TOO_LONG", clip.id, "Visible clip headlines must be at most 160 characters.")
             }
