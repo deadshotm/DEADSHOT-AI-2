@@ -559,6 +559,29 @@ class LocalLlamaRuntime private constructor(context: Context) {
         output.toString().trim()
     } }
 
+    /**
+     * Runs a real, local-only smoke test after the model is loaded.
+     * A loaded native context alone is not considered proof that generation works.
+     */
+    suspend fun testLocalMasterBrain(): Result<String> {
+        return try {
+            check(isQwen35Loaded) { "Load the Qwen3.5 Master Brain before running the inference test." }
+            val marker = "DEADSHOT QWEN LOCAL INFERENCE OK."
+            val answer = generate(
+                "Reply with exactly this text and nothing else: $marker",
+                maxTokens = 48
+            )
+            check(answer.contains(marker, ignoreCase = true)) {
+                "Qwen produced output, but did not pass the exact-response smoke test. Actual response: ${answer.take(300)}"
+            }
+            Result.success(answer)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
     fun modelName(): String = selectedModelDisplayName
 
     private fun installModelFile(source: File, displayName: String): File {
