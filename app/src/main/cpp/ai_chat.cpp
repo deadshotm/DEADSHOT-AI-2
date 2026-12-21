@@ -68,6 +68,12 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_nativeDiagnostics(JNIEnv * env,
     return env->NewStringUTF(g_last_native_diagnostic.c_str());
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_deadshot_ai_core_providers_LlamaNativeDiagnostics_getLastNativeLog(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(g_diagnostic_mutex);
+    return env->NewStringUTF(g_last_native_diagnostic.c_str());
+}
+
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
