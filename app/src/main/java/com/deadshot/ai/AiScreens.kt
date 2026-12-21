@@ -997,6 +997,14 @@ fun AssistantChatScreen(
                             listeningAgain = AudioCaptureController.isActive
                         )
                     }
+                    generationJob?.invokeOnCompletion { cause ->
+                        if (cause is CancellationException) {
+                            mainHandler.post {
+                                busy = false
+                                AudioUiStateStore.thinkingFinished(listeningAgain = AudioCaptureController.isActive)
+                            }
+                        }
+                    }
     }
 
     val recordAudioPermission = rememberLauncherForActivityResult(
