@@ -306,6 +306,11 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
                     onOpenConversation = { conversationId ->
                         selectedConversationId = conversationId
                         nav.navigate("chat") { launchSingleTop = true }
+                    },
+                    onNewChat = {
+                        selectedConversationId = java.util.UUID.randomUUID().toString()
+                        requestVoiceOnChat = false
+                        nav.navigate("chat") { launchSingleTop = true }
                     }
                 )
             }
