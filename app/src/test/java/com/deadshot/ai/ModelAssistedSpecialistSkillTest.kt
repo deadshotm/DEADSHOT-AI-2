@@ -39,12 +39,12 @@ class ModelAssistedSpecialistSkillTest {
 
 
     @Test
-    fun statelessTextAdapterOptsIntoTheBoundedParallelScheduler() {
+    fun modelAssistedAdapterStaysSerialOnTheSinglePhoneInferenceEngine() {
         val profile = ProfessionalSkillCatalog.find("documentary_story_architect")!!
         val adapter = ModelAssistedSpecialistSkill(profile) { request ->
             Result.success(ModelResponse("Advisory text only.", "test-provider"))
         }
-        assertEquals(SkillConcurrencyMode.PARALLEL_SAFE, adapter.concurrencyMode)
+        assertEquals(SkillConcurrencyMode.SERIAL_ONLY, adapter.concurrencyMode)
     }
 
     @Test
