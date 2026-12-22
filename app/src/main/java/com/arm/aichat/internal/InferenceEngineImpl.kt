@@ -187,6 +187,7 @@ internal class InferenceEngineImpl private constructor(
                                 1 -> "Qwen weights opened, but llama.cpp could not allocate the inference context. Free more RAM and retry."
                                 2 -> "llama.cpp could not initialize the model chat template."
                                 3 -> "llama.cpp could not allocate the text sampler."
+                                6 -> "Available Android RAM is not enough for a safe Qwen context. Close background apps, then retry; the app will select the largest context that fits the current memory budget."
                                 else -> "Failed to prepare native inference resources (code $result)."
                             }
                         )
