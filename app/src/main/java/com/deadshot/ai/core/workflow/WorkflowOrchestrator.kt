@@ -85,7 +85,7 @@ class WorkflowOrchestrator(
     private val taskOrchestrator: TaskOrchestrator,
     private val skillRegistry: SkillRegistry,
     profiles: List<ProfessionalSkillProfile>,
-    maxParallelAgents: Int = 1
+    maxParallelAgents: Int = DynamicAgentScheduler.DEFAULT_MAX_PARALLEL_AGENTS
 ) {
     private val profileById = profiles.associateBy { it.id }
     private val scheduler = DynamicAgentScheduler(maxParallelAgents)
