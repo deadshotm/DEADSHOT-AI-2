@@ -30,30 +30,30 @@ object ChatSlashCommandRouter {
             "analyze", "analysis" -> ChatSlashCommand(
                 command,
                 argument,
-                "BACKEND SKILL REQUEST — ANALYSIS\\n" +
+                "BACKEND SKILL REQUEST — ANALYSIS\n" +
                     "Use the YouTube Channel & Analytics Strategist and any relevant registered research, retention, metadata and QA skills. " +
                     "Analyze the owner's request using available evidence and clearly label unavailable metrics or sources. " +
                     "For multi-step work, create a validated dependency workflow plan using only registered skills. " +
-                    "Do not invent channel analytics, competitor data, views, CTR or retention figures.\\n" +
+                    "Do not invent channel analytics, competitor data, views, CTR or retention figures.\n" +
                     "OWNER REQUEST: $argument"
             )
             "intel", "intelligence" -> ChatSlashCommand(
                 command,
                 argument,
-                "BACKEND SKILL REQUEST — CONTENT INTELLIGENCE\\n" +
+                "BACKEND SKILL REQUEST — CONTENT INTELLIGENCE\n" +
                     "Use the registered research_verification, youtube_channel_analyst, topic scoring, competitor intelligence and project-memory skills as relevant. " +
                     "Research and reason from available evidence; separate verified facts, estimates and unknowns. " +
                     "For multi-step work, create a validated dependency workflow plan using only registered skills. " +
-                    "Never invent live trends, competitor metrics or citations.\\n" +
+                    "Never invent live trends, competitor metrics or citations.\n" +
                     "OWNER REQUEST: $argument"
             )
             "script" -> ChatSlashCommand(
                 command,
                 argument,
-                "BACKEND SKILL REQUEST — DOCUMENTARY SCRIPT\\n" +
+                "BACKEND SKILL REQUEST — DOCUMENTARY SCRIPT\n" +
                     "Use documentary_story_architect and documentary_scriptwriter, plus research_verification when available. " +
                     "Write narration-ready, compelling and fact-conscious script content. Do not omit scriptwriting from production workflows. " +
-                    "For multi-stage work, create a validated dependency workflow plan.\\n" +
+                    "For multi-stage work, create a validated dependency workflow plan.\n" +
                     "OWNER REQUEST: $argument"
             )
             "help" -> ChatSlashCommand(
