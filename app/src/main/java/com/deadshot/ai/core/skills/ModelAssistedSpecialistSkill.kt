@@ -62,8 +62,8 @@ class ModelAssistedSpecialistSkill(
     }
 
     private companion object {
-        const val MAX_TASK_CHARS = 3_500
-        const val MAX_PROMPT_CHARS = 5_700
+        const val MAX_TASK_CHARS = 60_000
+        const val MAX_PROMPT_CHARS = 80_000
         const val MAX_OUTPUT_CHARS = 20_000
     }
 }
