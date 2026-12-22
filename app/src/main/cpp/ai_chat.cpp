@@ -638,6 +638,7 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_unload(JNIEnv * /*unused*/, job
         llama_model_free(g_model);
         g_model = nullptr;
     }
+    g_context_size = MIN_CONTEXT_SIZE;
 }
 
 extern "C"
