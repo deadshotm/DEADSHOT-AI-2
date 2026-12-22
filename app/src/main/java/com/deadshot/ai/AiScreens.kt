@@ -74,6 +74,7 @@ import com.deadshot.ai.core.brain.EncryptedTaskExecutionJournal
 import com.deadshot.ai.core.brain.TaskJournalEntry
 import com.deadshot.ai.core.memory.saveBounded
 import com.deadshot.ai.core.memory.searchRelevant
+import com.deadshot.ai.core.skills.ChatSlashCommandRouter
 import com.deadshot.ai.core.skills.SkillInvocationParser
 import com.deadshot.ai.core.workflow.WorkflowPlanParser
 import com.deadshot.ai.core.workflow.CreatorWorkflowPlanFactory
