@@ -19,7 +19,7 @@ object ChatSlashCommandRouter {
         val match = commandPattern.matchEntire(trimmed) ?: return null
         val command = match.groupValues[1].lowercase()
         val argument = match.groupValues.getOrNull(2).orEmpty().trim()
-        if (argument.isBlank() && command !in setOf("studio", "create", "help")) return null
+        if (argument.isBlank() && command != "help") return null
         return when (command) {
             "studio", "create" -> ChatSlashCommand(
                 command,
