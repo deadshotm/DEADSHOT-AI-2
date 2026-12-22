@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -121,6 +123,7 @@ private val AiPanel = Color(0xFF11151D)
 private val AiMuted = Color(0xFF9AA4B2)
 private val AiText = Color(0xFFF1F3F6)
 private val AiAccent = Color(0xFFD12C45)
+private const val MAX_RENDERED_CHAT_MESSAGES = 120
 
 private data class ChatLine(
     val id: Int,
@@ -161,6 +164,7 @@ fun AssistantChatScreen(
     var busy by remember { mutableStateOf(false) }
     var memoryBusy by remember { mutableStateOf(false) }
     var showMemory by remember { mutableStateOf(false) }
+    var showChatOptions by remember { mutableStateOf(false) }
     var localOnlyPrompt by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var nextId by remember { mutableStateOf(0) }
@@ -1006,17 +1010,6 @@ fun AssistantChatScreen(
         }
     }
 
-    LaunchedEffect(autoStartVoice) {
-        if (autoStartVoice) {
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startVoiceInput()
-            } else {
-                recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            onAutoStartVoiceConsumed()
-        }
-    }
-
     LaunchedEffect(Unit) {
         AudioUiStateStore.events.collect {
             AudioUiStateStore.consumePendingEvents().forEach { event ->
@@ -1074,9 +1067,16 @@ fun AssistantChatScreen(
         else -> "QWEN 3.5-2B NOT LOADED · OPEN SECURITY"
     }
 
+    LaunchedEffect(lines.size) {
+        val overflow = lines.size - MAX_RENDERED_CHAT_MESSAGES
+        if (overflow > 0) repeat(overflow) { lines.removeAt(0) }
+    }
+
     LaunchedEffect(lines.size, busy) {
-        val last = lines.lastIndex
-        if (last >= 0) listState.animateScrollToItem(last)
+        val visibleLast = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val totalBeforeUpdate = listState.layoutInfo.totalItemsCount
+        val wasNearBottom = totalBeforeUpdate == 0 || visibleLast >= totalBeforeUpdate - 2
+        if (wasNearBottom && lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
     }
 
     LaunchedEffect(showMemory) {
@@ -1087,6 +1087,46 @@ fun AssistantChatScreen(
             memoryItems.addAll(entries)
             memoryBusy = false
         }
+    }
+
+    if (showChatOptions) {
+        AlertDialog(
+            onDismissRequest = { showChatOptions = false },
+            title = { Text("Chat options") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = publicPrompt, onCheckedChange = {
+                            publicPrompt = it
+                            if (it) localOnlyPrompt = false
+                        })
+                        Text("Public information only", color = AiText, fontSize = 12.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = localOnlyPrompt, onCheckedChange = {
+                            localOnlyPrompt = it
+                            if (it) publicPrompt = false
+                        })
+                        Text("Keep this request on this device", color = AiText, fontSize = 12.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = rememberExchange, onCheckedChange = { rememberExchange = it })
+                        Text("Remember this exchange (encrypted)", color = AiText, fontSize = 12.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = allowSystemSpeechRecognition,
+                            onCheckedChange = { allowSystemSpeechRecognition = it },
+                            enabled = !isListening && !busy
+                        )
+                        Text("Allow Android speech-service fallback (may use internet)", color = AiText, fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChatOptions = false }) { Text("DONE") }
+            }
+        )
     }
 
     if (confirmDeleteAll) {
@@ -1164,8 +1204,33 @@ fun AssistantChatScreen(
     } else {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF08090D)).imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("DEADSHOT", color = AiText, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text(
+                        when {
+                            isListening -> "Listening…"
+                            isSpeaking -> "Speaking…"
+                            busy -> "Thinking…"
+                            brainHealth.localModelReady -> "Personal AI · on-device ready"
+                            brainHealth.optionalOnlineModelReady -> "Personal AI · online provider available"
+                            else -> "Personal AI · setup required"
+                        },
+                        color = AiMuted,
+                        fontSize = 9.sp
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showChatOptions = true }) { Text("OPTIONS", fontSize = 9.sp) }
+                    TextButton(onClick = { showMemory = true }) { Text("MEMORY", fontSize = 9.sp) }
+                }
+            }
             if (lines.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
@@ -1198,22 +1263,11 @@ fun AssistantChatScreen(
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lines, key = { it.id }) { line ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = if (line.isUser) Color(0xFF25202A) else AiPanel),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(if (line.isUser) "YOU" else "DEADSHOT", color = AiAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(line.text, color = AiText, fontSize = 13.sp)
-                            if (!line.isUser) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { speakResponse(line.text) }) { Text("SPEAK") }
-                                }
-                            }
-                        }
-                    }
+                    AssistantChatMessage(
+                        isUser = line.isUser,
+                        message = line.text,
+                        onSpeak = { speakResponse(line.text) }
+                    )
                 }
                 if (busy) item { Text("DEADSHOT is thinking…", color = AiMuted, fontSize = 12.sp) }
                 items(pendingApprovals, key = { it.id }) { approval ->
@@ -1314,19 +1368,6 @@ fun AssistantChatScreen(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
-                    publicPrompt = !publicPrompt
-                    if (publicPrompt) localOnlyPrompt = false
-                }) { Text(if (publicPrompt) "PUBLIC" else "PRIVACY OPTIONS", fontSize = 9.sp) }
-                TextButton(onClick = {
-                    localOnlyPrompt = !localOnlyPrompt
-                    if (localOnlyPrompt) publicPrompt = false
-                }) { Text(if (localOnlyPrompt) "LOCAL ONLY" else "LOCAL", fontSize = 9.sp) }
-                TextButton(onClick = { rememberExchange = !rememberExchange }) {
-                    Text(if (rememberExchange) "MEMORY ON" else "MEMORY OFF", fontSize = 9.sp)
-                }
-            }
             if (draft.trimStart().startsWith("/")) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1339,7 +1380,11 @@ fun AssistantChatScreen(
                     TextButton(onClick = { draft = "/script " }) { Text("/script", fontSize = 10.sp) }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1348,7 +1393,12 @@ fun AssistantChatScreen(
                     placeholder = { Text("Message DEADSHOT…") },
                     minLines = 1,
                     maxLines = 4,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    shape = RoundedCornerShape(25.dp),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Send
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { submitPrompt() })
                 )
                 OutlinedButton(
                     onClick = {
@@ -1358,27 +1408,15 @@ fun AssistantChatScreen(
                             recordAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    enabled = !busy && !isListening && !isSpeaking
+                    enabled = !busy && !isListening && !isSpeaking,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 16.dp)
                 ) { Text("MIC") }
+                Button(
+                    onClick = { submitPrompt() },
+                    enabled = !busy && draft.isNotBlank(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+                ) { Text(if (busy) "…" else "↑", fontSize = 18.sp) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = allowSystemSpeechRecognition,
-                    onCheckedChange = { allowSystemSpeechRecognition = it },
-                    enabled = !isListening && !busy
-                )
-                Text(
-                    "Allow Android speech-service fallback (may use internet; provider may ignore offline preference)",
-                    color = AiMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp
-                )
-            }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && draft.isNotBlank(),
-                onClick = { submitPrompt() }
-            ) { Text(if (busy) "PLEASE WAIT" else "SEND MESSAGE") }
             if (isListening || isSpeaking || voiceStatus.isNotBlank()) {
                 Text(voiceStatus, color = AiMuted, fontSize = 10.sp)
             }
