@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.activity.ComponentActivity
@@ -746,7 +747,7 @@ private fun SecurityScreen(
         onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
     val profile = remember { DeviceProfileReader.read(context) }
-    val bootstrapStatus by runtime.offlineBootstrapStatus.collectAsState()
+    val bootstrapStatus by runtime.offlineBootstrapStatus.collectAsStateWithLifecycle()
     val health = runtime.brain.health()
     val providerStatus = when {
         health.localModelReady && health.optionalOnlineModelReady -> "QWEN LOCAL READY · GEMINI KEY SAVED"
@@ -755,7 +756,7 @@ private fun SecurityScreen(
         else -> "NO AI PROVIDER READY · CONFIGURE GEMINI OR LOAD QWEN"
     }
     val localModel = runtime.localModel
-    val localEngineState by localModel.state.collectAsState()
+    val localEngineState by localModel.state.collectAsStateWithLifecycle()
     val localEngineError = (localEngineState as? com.arm.aichat.InferenceEngine.State.Error)
         ?.exception?.message
     val gb = 1024.0 * 1024.0 * 1024.0
@@ -1035,7 +1036,7 @@ private fun SecurityScreen(
             }
         }
 
-        val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsState()
+        val audioCaptureEnabled by com.deadshot.ai.core.audio.AudioCaptureController.activeState.collectAsStateWithLifecycle()
         var audioCaptureStatus by remember { mutableStateOf("Microphone is off. No audio is being captured.") }
         val audioPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
             contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
