@@ -43,7 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -150,7 +150,7 @@ fun AssistantChatScreen(
     val chatHistoryStore = remember(context) { EncryptedChatHistoryStore(File(context.filesDir, "chat-history"), AndroidKeystoreCreatorProjectDataProtector("deadshot.chat.history.aes.v1")) }
     val qwenRuntime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
-    val qwenEngineState by qwenRuntime.state.collectAsState()
+    val qwenEngineState by qwenRuntime.state.collectAsStateWithLifecycle()
     val qwenEngineStateName = qwenEngineState::class.simpleName ?: "LOCAL ENGINE"
     val qwenEngineError = (qwenEngineState as? com.arm.aichat.InferenceEngine.State.Error)
         ?.exception?.message?.take(420)
@@ -240,7 +240,7 @@ fun AssistantChatScreen(
     var ttsReady by remember { mutableStateOf(false) }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     // The bounded event log preserves concurrent voice and environmental responses.
-    val sharedAudioState by AudioUiStateStore.state.collectAsState()
+    val sharedAudioState by AudioUiStateStore.state.collectAsStateWithLifecycle()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val tts = remember(context) {
@@ -1929,7 +1929,7 @@ fun LocalModelSettingsScreen(onBack: () -> Unit) {
     val runtime = remember(context) { LocalLlamaRuntime.getInstance(context.applicationContext) }
     val offlineAsr = remember(context) { OfflineAsrRuntime(context.applicationContext) }
     val ttsAssets = remember(context) { BundledTtsAssets(context.applicationContext) }
-    val engineState by runtime.state.collectAsState()
+    val engineState by runtime.state.collectAsStateWithLifecycle()
     val engineStateName = engineState::class.simpleName ?: "LOCAL ENGINE"
     val scope = rememberCoroutineScope()
     var memoryRefresh by remember { mutableStateOf(0) }
