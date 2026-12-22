@@ -211,13 +211,11 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             }
         )
     }
+    // Creator Studio, Analytics and Intel are backend skills invoked from Chat slash commands.
     val navItems = listOf(
         Triple("Home", "home", "⌂"),
         Triple("History", "history", "▤"),
-        Triple("Studio", "studio", "✦"),
-        Triple("Security", "security", "◇"),
-        Triple("Analytics", "analytics", "▥"),
-        Triple("Intel", "intel", "◈")
+        Triple("Security", "security", "◇")
     )
     val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route ?: "home"
     val selectedRoute = when (currentRoute) {
@@ -320,51 +318,12 @@ private fun DeadshotApp(runtime: DeadshotRuntime, onConnectYoutube: () -> Unit) 
             composable("research-evidence") {
                 CreatorResearchEvidenceScreen(onBack = { nav.popBackStack() })
             }
-            composable("analytics") {
-                CreatorYouTubeAnalyticsScreen(runtime = runtime, onBack = { nav.popBackStack() })
-            }
-            composable("intel") {
-                CreatorContentIntelligenceScreen(runtime = runtime, onBack = { nav.popBackStack() })
-            }
             composable("creator-preview/{projectId}") { entry ->
                 val projectId = entry.arguments?.getString("projectId").orEmpty()
                 CreatorTimelinePreviewScreen(
                     projectId = projectId,
                     onBack = { nav.popBackStack() }
                 )
-            }
-            composable("studio") {
-                CreatorStudioScreen(
-                    brain = runtime.brain,
-                    onOpenEvidenceReview = { nav.navigate("research-evidence") }
-                ) { format, topic, channelId, channelName, channelProfile ->
-                    studioPrompt = buildString {
-                        appendLine("START AUTONOMOUS CONTENT WORKFLOW — DEADSHOT CREATOR STUDIO")
-                        appendLine("Content format: $format")
-                        appendLine("Owner-selected topic: $topic")
-                        appendLine("Channel ID: $channelId")
-                        appendLine("Channel name: $channelName")
-                        appendLine("Channel profile memory: ${channelProfile.replace(Regex("\\s+"), " ").trim()}")
-                        appendLine("Narrator profile ID: ${channelId}_primary_narrator_v1")
-                        appendLine("Narrator identity policy: lock the first successful offline voice for this channel and reuse it for all chapters and future projects. Never silently substitute another voice.")
-                        appendLine("The owner has already selected the topic. Do not ask for routine creative approvals or pause between production stages.")
-                        appendLine("Act as the Master Brain. Select the necessary backend specialist skills yourself, create a dependency-ordered workflow plan, and run each available registered engine in sequence.")
-                        appendLine("Use the selected channel profile memory as persistent channel context for every agent. Never mix memories from other channels.")
-                        appendLine("Narration: use one consistent primary narrator for the entire documentary. A second voice is rare and allowed only for a clearly justified expert quote, dialogue or dramatic contrast—not one voice per chapter.")
-                        appendLine("Visual standard: every meaningful narration unit must map to a relevant visual. Use purposeful cinematic motion, diagrams, scene transitions and advanced kinetic typography. Never substitute a static-image slideshow with voice-over for a documentary.")
-                        appendLine("Video standard: maximum 2560x1440 (2K QHD); do not generate 4K. Create a proxy preview and run internal visual, narration-sync, audio and continuity checks before the final render. Do not pause for routine creative approval.")
-                        appendLine("Sources: verify material factual claims with real, traceable sources when the research connector is available. Show concise source credits in the opening/end disclaimer as appropriate. Never invent citations, licences, competitor metrics or source checks.")
-                        appendLine("Final delivery ZIP must contain only: (1) final long-form documentary video, (2) exactly three Shorts videos, (3) one well-formatted TXT with title, description, hashtags and references for the long video and each Short, and (4) three or five advanced thumbnail options. Do not include temporary renders, project files, caches or unrelated extras.")
-                        appendLine("Research titles, descriptions and hashtags for both the long video and each Short using the available research/metadata engines. Provide three or five distinct thumbnail options, not copied competitor designs.")
-                        appendLine("Automatically research, verify, script, storyboard, plan motion graphics, direct narration, design sound, edit, render, quality-check, and prepare delivery assets when the corresponding real engines are available.")
-                        appendLine("Do not ask the owner to approve ordinary local creative steps. Do not publish, upload, send messages, spend money, delete data or change accounts without explicit owner approval.")
-                        appendLine("Never claim an engine, research source, render, audio track or file exists unless it actually executed and produced verifiable output. If an engine is unavailable, mark that workflow step BLOCKED and continue only with independent safe steps; clearly report what is missing.")
-                        appendLine("Return a machine-readable workflow plan using the DEADSHOT_WORKFLOW_PLAN protocol when this task requires multiple steps. The app will validate every skill and execute only registered adapters.")
-                        appendLine("No extra user interruption is allowed after topic selection unless a true blocker requires owner input.")
-                    }
-                    selectedConversationId = java.util.UUID.randomUUID().toString()
-                    nav.navigate("chat") { launchSingleTop = true }
-                }
             }
             composable("security") {
                 SecurityScreen(
