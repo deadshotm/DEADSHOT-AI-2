@@ -54,36 +54,29 @@ class DynamicMultiAgentOrchestratorTest {
 
 
     @Test
-    fun realStatelessSpecialistAdaptersRunAsSeparateConcurrentAgents() = runBlocking {
+    fun realModelAssistedSpecialistsRunSeriallyOnThePhoneInferenceEngine() = runBlocking {
         val started = AtomicInteger(0)
-        val bothStarted = CompletableDeferred<Unit>()
         val registry = SkillRegistry()
         val targetSkillIds = setOf("documentary_story_architect", "documentary_scriptwriter")
-        // Match DeadshotRuntime: execution readiness comes from runtimeProfiles(),
-        // never from the specified-only catalogue definitions returned by find().
         val profiles = ProfessionalSkillCatalog.runtimeProfiles()
             .filter { it.id in targetSkillIds }
         assertEquals(targetSkillIds, profiles.map { it.id }.toSet())
         assertTrue(profiles.all { it.readiness == SkillReadiness.MODEL_ASSISTED_TEXT_ONLY })
 
-        // Exercise the same registrar path used by the Android composition root.
         ProfessionalSkillRegistrar.registerModelAssistedTextAdapters(
             registry = registry,
             profiles = profiles,
             generate = { _: ModelRequest ->
-                if (started.incrementAndGet() == 2) bothStarted.complete(Unit)
-                val overlapped = withTimeoutOrNull(750) { bothStarted.await(); true } ?: false
-                if (!overlapped) {
-                    Result.failure(IllegalStateException("Text specialist agents did not overlap."))
-                } else {
-                    Result.success(ModelResponse("Provisional text output.", "test-provider"))
-                }
+                started.incrementAndGet()
+                delay(20)
+                Result.success(ModelResponse("Provisional text output.", "test-provider"))
             }
         )
+        assertTrue(registry.all().all { it.concurrencyMode == SkillConcurrencyMode.SERIAL_ONLY })
 
         val result = WorkflowOrchestrator(TaskOrchestrator(registry), registry, profiles)
             .execute(
-                WorkflowPlan("real-agent-test", "Real specialist overlap", listOf(
+                WorkflowPlan("real-agent-test", "Real specialist serial run", listOf(
                     WorkflowStepSpec("story", "documentary_story_architect", "Build a story outline"),
                     WorkflowStepSpec("script", "documentary_scriptwriter", "Draft provisional narration")
                 )),
