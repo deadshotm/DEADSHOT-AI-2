@@ -11,6 +11,7 @@ import com.deadshot.ai.core.domain.ActionRiskPolicy
 import com.deadshot.ai.core.skills.ProfessionalSkillProfile
 import com.deadshot.ai.core.skills.SkillReadiness
 import com.deadshot.ai.core.skills.SkillRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -84,7 +85,7 @@ class WorkflowOrchestrator(
     private val taskOrchestrator: TaskOrchestrator,
     private val skillRegistry: SkillRegistry,
     profiles: List<ProfessionalSkillProfile>,
-    maxParallelAgents: Int = DynamicAgentScheduler.DEFAULT_MAX_PARALLEL_AGENTS
+    maxParallelAgents: Int = 1
 ) {
     private val profileById = profiles.associateBy { it.id }
     private val scheduler = DynamicAgentScheduler(maxParallelAgents)
@@ -218,13 +219,25 @@ class WorkflowOrchestrator(
                 executable.map { step ->
                     async {
                         val dependencyResults = step.dependsOn.mapNotNull { results[it] }
-                        val completed = executeStep(
-                            plan = plan,
-                            step = step,
-                            dependencyResults = dependencyResults,
-                            sensitivity = sensitivity,
-                            ownerApproved = step.id in ownerApprovedStepIds
-                        )
+                        val completed = try {
+                            executeStep(
+                                plan = plan,
+                                step = step,
+                                dependencyResults = dependencyResults,
+                                sensitivity = sensitivity,
+                                ownerApproved = step.id in ownerApprovedStepIds
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            WorkflowStepResult(
+                                step.id,
+                                step.skillId,
+                                WorkflowStepStatus.FAILED,
+                                "This workflow step failed safely instead of terminating the app: " +
+                                    (error.message ?: error.javaClass.simpleName).take(500)
+                            )
+                        }
                         emitProgress(completed)
                         step.id to completed
                     }
