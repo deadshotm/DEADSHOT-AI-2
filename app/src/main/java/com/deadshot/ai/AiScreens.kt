@@ -563,7 +563,7 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(500)
-                            val boundedCurrentPrompt = prompt.take(60_000)
+                            val boundedCurrentPrompt = prompt.takeLast(240_000)
 
                             val contextualPrompt = if (!isBackendSkillRequest && resumeCheckpoint == null) {
                                 // Ordinary chat must not carry the large specialist/workflow directory.
@@ -596,7 +596,7 @@ fun AssistantChatScreen(
                                     appendLine()
                                     appendLine("CURRENT USER REQUEST (answer this request, not earlier requests):")
                                     append(boundedCurrentPrompt)
-                                }.take(60_000)
+                                }.take(250_000)
                             } else {
                                 buildString {
                                     appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
@@ -636,7 +636,7 @@ fun AssistantChatScreen(
                                 }.let { full ->
                                     // Reserve the end of the budget for the owner's actual request.
                                     val fixedTail = "\nCURRENT USER REQUEST (must remain intact):\n" + boundedCurrentPrompt
-                                    val prefixBudget = (80_000 - fixedTail.length).coerceAtLeast(0)
+                                    val prefixBudget = (250_000 - fixedTail.length).coerceAtLeast(0)
                                     full.take(prefixBudget) + fixedTail
                                 }
                             }
