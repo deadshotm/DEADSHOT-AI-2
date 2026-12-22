@@ -450,14 +450,18 @@ fun AssistantChatScreen(
      */
     fun submitPrompt(promptOverride: String? = null) {
 
-                    val prompt = (promptOverride ?: draft).trim()
-                    if (prompt.isBlank() || busy || !conversationLoaded) return
-                    draft = prompt
-                    val isCreatorStudioRequest = prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
+                    val ownerInput = (promptOverride ?: draft).trim()
+                    if (ownerInput.isBlank() || busy || !conversationLoaded) return
+                    val slashCommand = ChatSlashCommandRouter.parse(ownerInput)
+                    val prompt = slashCommand?.modelPrompt ?: ownerInput
+                    val isCreatorStudioRequest = slashCommand?.startsCreatorWorkflow == true ||
+                        prompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW") ||
                         prompt.startsWith("RESUME SAVED CREATOR WORKFLOW ")
+                    val isBackendSkillRequest = slashCommand != null || isCreatorStudioRequest
+                    draft = ownerInput
                     val sensitivity = when {
                         localOnlyPrompt -> DataSensitivity.CONFIDENTIAL
-                        publicPrompt || isCreatorStudioRequest -> DataSensitivity.PUBLIC
+                        publicPrompt || isBackendSkillRequest -> DataSensitivity.PUBLIC
                         else -> DataSensitivity.PERSONAL
                     }
                     // Keep short-term context for this screen session only. PUBLIC requests never
@@ -476,7 +480,7 @@ fun AssistantChatScreen(
                         )
                     } else ""
                     draft = ""
-                    lines += ChatLine(nextId++, true, prompt)
+                    lines += ChatLine(nextId++, true, ownerInput)
                     persistConversationSnapshot()
                     val directDeviceCommand = DeviceOwnerCommandParser.parse(prompt)
                     if (directDeviceCommand != null) {
@@ -559,9 +563,9 @@ fun AssistantChatScreen(
                                 withContext(Dispatchers.IO) { memoryStore.searchRelevant(prompt, limit = 3, maxCharacters = 4_000) }
                             } else emptyList()
                             val savedMemoryContext = relevantMemory.joinToString("\n") { "- ${it.text}" }.takeLast(500)
-                            val boundedCurrentPrompt = prompt.take(1_700)
+                            val boundedCurrentPrompt = prompt.take(60_000)
 
-                            val contextualPrompt = if (!isCreatorStudioRequest && resumeCheckpoint == null) {
+                            val contextualPrompt = if (!isBackendSkillRequest && resumeCheckpoint == null) {
                                 // Ordinary chat must not carry the large specialist/workflow directory.
                                 // Keep the current user request intact and last, so truncation can never
                                 // silently remove the actual question the owner just sent.
@@ -584,7 +588,7 @@ fun AssistantChatScreen(
                                     appendLine()
                                     appendLine("CURRENT USER REQUEST (answer this request, not earlier requests):")
                                     append(boundedCurrentPrompt)
-                                }.take(3_800)
+                                }.take(60_000)
                             } else {
                                 buildString {
                                     appendLine("DEADSHOT MASTER BRAIN — BACKEND SKILL ROUTING AND WORKFLOW POLICY:")
@@ -624,7 +628,7 @@ fun AssistantChatScreen(
                                 }.let { full ->
                                     // Reserve the end of the budget for the owner's actual request.
                                     val fixedTail = "\nCURRENT USER REQUEST (must remain intact):\n" + boundedCurrentPrompt
-                                    val prefixBudget = (5_800 - fixedTail.length).coerceAtLeast(0)
+                                    val prefixBudget = (80_000 - fixedTail.length).coerceAtLeast(0)
                                     full.take(prefixBudget) + fixedTail
                                 }
                             }
@@ -1312,6 +1316,18 @@ fun AssistantChatScreen(
                 }) { Text(if (localOnlyPrompt) "LOCAL ONLY" else "LOCAL", fontSize = 9.sp) }
                 TextButton(onClick = { rememberExchange = !rememberExchange }) {
                     Text(if (rememberExchange) "MEMORY ON" else "MEMORY OFF", fontSize = 9.sp)
+                }
+            }
+            if (draft.trimStart().startsWith("/")) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { draft = "/studio " }) { Text("/studio", fontSize = 10.sp) }
+                    TextButton(onClick = { draft = "/analyze " }) { Text("/analyze", fontSize = 10.sp) }
+                    TextButton(onClick = { draft = "/intel " }) { Text("/intel", fontSize = 10.sp) }
+                    TextButton(onClick = { draft = "/script " }) { Text("/script", fontSize = 10.sp) }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
