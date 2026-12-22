@@ -13,7 +13,7 @@ class ChatSlashCommandRouterTest {
         requireNotNull(command)
         assertTrue(command.startsCreatorWorkflow)
         assertTrue(command.modelPrompt.startsWith("START AUTONOMOUS CONTENT WORKFLOW"))
-        assertTrue(command.modelPrompt.contains("documentary_scriptwriter"))
+        assertTrue(command.modelPrompt.contains("scriptwriting"))
         assertTrue(command.modelPrompt.contains("The Cosmic Lens"))
         assertTrue(command.modelPrompt.contains("Venus"))
     }
