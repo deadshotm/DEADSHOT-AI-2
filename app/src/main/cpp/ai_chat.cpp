@@ -6,6 +6,8 @@
 #include <vector>
 #include <exception>
 #include <string>
+#include <fstream>
+#include <cstdint>
 #include <unistd.h>
 #include <sampling.h>
 
@@ -43,6 +45,73 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
+
+static uint64_t get_available_memory_bytes() {
+    std::ifstream meminfo("/proc/meminfo");
+    std::string label;
+    std::string unit;
+    uint64_t value = 0;
+    while (meminfo >> label >> value >> unit) {
+        if (label == "MemAvailable:") {
+            return value * 1024ULL;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Estimate KV-cache bytes/token from the model's own GQA metadata.
+ * The estimate assumes FP16 K and V and adds a safety factor for graph,
+ * allocator and backend overhead. MemAvailable is sampled after mmap model
+ * loading so reclaimable GGUF pages are not mistaken for free context RAM.
+ */
+static int memory_safe_context_tokens(const llama_model * model, const int trained_context) {
+    if (!model || trained_context <= 0) return 0;
+
+    const int n_layers = llama_model_n_layer(model);
+    const int n_heads = llama_model_n_head(model);
+    const int n_heads_kv = llama_model_n_head_kv(model);
+    const int n_embd = llama_model_n_embd(model);
+    if (n_layers <= 0 || n_heads <= 0 || n_heads_kv <= 0 || n_embd <= 0 ||
+        n_embd % n_heads != 0) {
+        LOGw("%s: Incomplete model attention metadata; using a conservative 4096-token context.", __func__);
+        return std::min(trained_context, 4096);
+    }
+
+    const uint64_t head_dim = (uint64_t) n_embd / (uint64_t) n_heads;
+    // K + V, two bytes per element for each tensor.
+    const uint64_t kv_bytes_per_token =
+        (uint64_t) n_layers * (uint64_t) n_heads_kv * head_dim * 4ULL;
+    if (kv_bytes_per_token == 0) return std::min(trained_context, 4096);
+
+    const uint64_t available = get_available_memory_bytes();
+    if (available == 0) {
+        LOGw("%s: MemAvailable could not be read; using a conservative 4096-token context.", __func__);
+        return std::min(trained_context, 4096);
+    }
+
+    constexpr uint64_t MIB = 1024ULL * 1024ULL;
+    constexpr uint64_t OS_AND_RUNTIME_RESERVE = 640ULL * MIB;
+    if (available <= OS_AND_RUNTIME_RESERVE) {
+        LOGe("%s: Only %llu MiB available; insufficient headroom for a stable Qwen context.",
+             __func__, (unsigned long long) (available / MIB));
+        return 0;
+    }
+
+    // Use no more than 60% of memory above the reserve for KV cache.
+    // The remaining memory is left for model working pages, Compose, audio and Android.
+    const uint64_t kv_budget = ((available - OS_AND_RUNTIME_RESERVE) * 60ULL) / 100ULL;
+    const uint64_t estimated_tokens = kv_budget / kv_bytes_per_token;
+    const int aligned_tokens = (int) ((estimated_tokens / 1024ULL) * 1024ULL);
+    const int safe_tokens = std::min(trained_context, aligned_tokens);
+    LOGi("%s: available=%llu MiB, estimated KV=%llu bytes/token, safe context=%d, trained max=%d",
+         __func__,
+         (unsigned long long) (available / MIB),
+         (unsigned long long) kv_bytes_per_token,
+         safe_tokens,
+         trained_context);
+    return safe_tokens;
+}
 
 extern "C"
 JNIEXPORT void JNICALL
@@ -145,7 +214,12 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobje
     }
 
     const int trained_context_size = (int) llama_model_n_ctx_train(g_model);
-    int selected_context_size = trained_context_size;
+    int selected_context_size = memory_safe_context_tokens(g_model, trained_context_size);
+    if (selected_context_size < MIN_CONTEXT_SIZE) {
+        LOGe("%s: Safe memory budget cannot support the minimum %d-token context. Close background apps and retry.",
+             __func__, MIN_CONTEXT_SIZE);
+        return 6;
+    }
     llama_context *context = nullptr;
     while (selected_context_size >= MIN_CONTEXT_SIZE) {
         LOGi("%s: Trying trained Qwen context allocation: %d tokens", __func__, selected_context_size);
