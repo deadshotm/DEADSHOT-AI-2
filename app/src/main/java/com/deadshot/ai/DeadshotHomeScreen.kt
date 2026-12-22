@@ -1,5 +1,7 @@
 package com.deadshot.ai
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -182,8 +184,8 @@ fun DeadshotHomeScreen(
     onModelSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val audio by AudioUiStateStore.state.collectAsState()
-    val bootstrap by runtime.offlineBootstrapStatus.collectAsState()
+    val audio by AudioUiStateStore.state.collectAsStateWithLifecycle()
+    val bootstrap by runtime.offlineBootstrapStatus.collectAsStateWithLifecycle()
     var health by remember(runtime) { mutableStateOf(runtime.brain.health()) }
     var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
