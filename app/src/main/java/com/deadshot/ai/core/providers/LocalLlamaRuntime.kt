@@ -589,7 +589,7 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
         private const val MAX_PROMPT_CHARACTERS = 6_000
-        private const val DEFAULT_OUTPUT_TOKENS = 256
+        private const val DEFAULT_OUTPUT_TOKENS = 384
         private const val GENERATION_TIMEOUT_MS = 180_000L
         private const val HASH_BUFFER_BYTES = 256 * 1024
 
