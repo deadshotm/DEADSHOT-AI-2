@@ -17,7 +17,7 @@ class ModelAssistedSpecialistSkill(
     // Stateless text-only adapters are safe to schedule concurrently. The shared
     // local llama.cpp runtime serializes inference internally; Gemini uses a
     // request-local HTTP connection. The host caps the whole batch at two agents.
-    override val concurrencyMode: SkillConcurrencyMode = SkillConcurrencyMode.PARALLEL_SAFE
+    override val concurrencyMode: SkillConcurrencyMode = SkillConcurrencyMode.SERIAL_ONLY
 
     override suspend fun execute(task: BrainTask): Result<String> {
         return try {
@@ -68,7 +68,7 @@ class ModelAssistedSpecialistSkill(
 
     private companion object {
         const val MAX_TASK_CHARS = 16_000
-        const val MAX_PROMPT_CHARS = 24_000
+        const val MAX_PROMPT_CHARS = 5_700
         const val MAX_OUTPUT_CHARS = 20_000
     }
 }
