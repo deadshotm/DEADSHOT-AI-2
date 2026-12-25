@@ -13,6 +13,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
+internal const val GEMINI_INTERACTIONS_ENDPOINT =
+    "https://generativelanguage.googleapis.com/v1/interactions"
+
 /**
  * Optional online provider using Google's stateless Interactions REST API.
  * The API key is obtained from the encrypted store at request time and is never
@@ -45,7 +48,7 @@ class GeminiInteractionsProvider(
             require(request.prompt.isNotBlank()) { "Prompt cannot be blank." }
             require(request.prompt.length <= MAX_PROMPT_CHARS) { "Prompt is too long for this mobile client." }
 
-            val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+            val connection = (URL(GEMINI_INTERACTIONS_ENDPOINT).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -94,7 +97,6 @@ class GeminiInteractionsProvider(
     }
 
     private companion object {
-        const val ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions"
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 90_000
         const val MAX_PROMPT_CHARS = 60_000

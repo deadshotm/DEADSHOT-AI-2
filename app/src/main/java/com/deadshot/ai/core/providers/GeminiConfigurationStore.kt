@@ -43,7 +43,20 @@ class GeminiConfigurationStore(context: Context) {
         ) { "Could not remove the saved Gemini API key." }
     }
 
-    fun modelId(): String = preferences.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+    /**
+     * The app originally defaulted to Gemini 2.5 Flash. Migrate that legacy default
+     * to a current Interactions-compatible model while preserving any other custom ID.
+     */
+    fun modelId(): String {
+        val saved = preferences.getString(KEY_MODEL, null) ?: return DEFAULT_MODEL
+        if (saved == LEGACY_DEFAULT_MODEL) {
+            check(preferences.edit().putString(KEY_MODEL, DEFAULT_MODEL).commit()) {
+                "Could not migrate the saved Gemini model selection."
+            }
+            return DEFAULT_MODEL
+        }
+        return saved
+    }
 
     fun setModelId(value: String) {
         val model = value.trim()
@@ -62,7 +75,8 @@ class GeminiConfigurationStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+        private const val LEGACY_DEFAULT_MODEL = "gemini-2.5-flash"
         private const val KEY_API_KEY = "encrypted_api_key"
         private const val KEY_MODEL = "model_id"
         private const val KEY_ALLOW_PERSONAL = "allow_personal_data"

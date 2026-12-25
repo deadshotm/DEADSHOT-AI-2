@@ -490,8 +490,15 @@ class LocalLlamaRuntime private constructor(context: Context) {
             }
         }
         if (initialized is InferenceEngine.State.Error) {
+            val libraryFile = File(appContext.applicationInfo.nativeLibraryDir, "libai-chat.so")
+            val nativeReason = initialized.exception.cause?.message
+                ?: initialized.exception.message
+                ?: initialized.exception.javaClass.simpleName
             throw IllegalStateException(
-                "Native llama.cpp initialization failed. Restart DEADSHOT and try again; if it repeats, the phone build may be incompatible.",
+                "Native llama.cpp initialization failed: $nativeReason. " +
+                    "JNI library present=${libraryFile.isFile}; native library directory=${appContext.applicationInfo.nativeLibraryDir}; " +
+                    "device ABIs=${android.os.Build.SUPPORTED_ABIS.joinToString()}. " +
+                    "This happens before the verified GGUF is loaded. Fully stop DEADSHOT from Android App Info and reopen it; if this repeats, send this complete diagnostic so the native APK/ABI can be corrected.",
                 initialized.exception
             )
         }
@@ -581,8 +588,8 @@ class LocalLlamaRuntime private constructor(context: Context) {
         private const val MAX_MODEL_BYTES = 1_500L * 1024L * 1024L
         private const val MINIMUM_FREE_SPACE_BYTES = 1_000L * 1024L * 1024L
         private const val MINIMUM_USABLE_MODEL_BYTES = 128L * 1024L * 1024L
-        private const val MAX_PROMPT_CHARACTERS = 6_000
-        private const val DEFAULT_OUTPUT_TOKENS = 256
+        private const val MAX_PROMPT_CHARACTERS = 250_000
+        private const val DEFAULT_OUTPUT_TOKENS = 384
         private const val GENERATION_TIMEOUT_MS = 180_000L
         private const val HASH_BUFFER_BYTES = 256 * 1024
 

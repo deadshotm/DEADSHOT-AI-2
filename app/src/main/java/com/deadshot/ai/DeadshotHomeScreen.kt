@@ -1,5 +1,7 @@
 package com.deadshot.ai
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -182,8 +184,8 @@ fun DeadshotHomeScreen(
     onModelSettings: () -> Unit
 ) {
     val context = LocalContext.current
-    val audio by AudioUiStateStore.state.collectAsState()
-    val bootstrap by runtime.offlineBootstrapStatus.collectAsState()
+    val audio by AudioUiStateStore.state.collectAsStateWithLifecycle()
+    val bootstrap by runtime.offlineBootstrapStatus.collectAsStateWithLifecycle()
     var health by remember(runtime) { mutableStateOf(runtime.brain.health()) }
     var online by remember { mutableStateOf(hasValidatedInternet(context)) }
 
@@ -219,11 +221,16 @@ fun DeadshotHomeScreen(
         AudioUiMode.ERROR -> "ERROR"
         AudioUiMode.IDLE -> "IDLE"
     }
-    val activeMode = if (online) "ONLINE" else "OFFLINE"
+    val activeMode = if (online) "INTERNET OK" else "NO INTERNET"
     val brainModelStatus = when {
-        health.localModelReady -> "Qwen 3.5-2B · READY"
+        health.localModelReady -> "QWEN MASTER BRAIN READY"
+        bootstrap.startsWith("BLOCKED") && health.optionalOnlineModelReady ->
+            "QWEN SETUP BLOCKED · GEMINI KEY SAVED (TEST REQUIRED)"
         bootstrap.startsWith("BLOCKED") -> "OFFLINE CORE · SETUP BLOCKED"
+        bootstrap == "CANCELLED" && health.optionalOnlineModelReady ->
+            "QWEN SETUP PAUSED · GEMINI KEY SAVED (TEST REQUIRED)"
         bootstrap == "CANCELLED" -> "OFFLINE CORE · SETUP PAUSED"
+        health.optionalOnlineModelReady -> "GEMINI KEY SAVED · CLOUD TEST REQUIRED"
         else -> "OFFLINE CORE · PREPARING AUTOMATICALLY"
     }
 
@@ -259,11 +266,11 @@ fun DeadshotHomeScreen(
                         modifier = Modifier.deadshotPressFeedback(onProviderSettings),
                         color = HomePanel,
                         shape = RoundedCornerShape(50),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "ONLINE") HomeCyan else HomeViolet)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (activeMode == "INTERNET OK") HomeCyan else HomeViolet)
                     ) {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(7.dp).background(if (activeMode == "ONLINE") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
-                            Text(activeMode, color = if (activeMode == "ONLINE") Color(0xFF2CF2B0) else HomeMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(7.dp).background(if (activeMode == "INTERNET OK") Color(0xFF18E89A) else Color(0xFF8792A8), CircleShape))
+                            Text(activeMode, color = if (activeMode == "INTERNET OK") Color(0xFF2CF2B0) else HomeMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text("⌄", color = HomeCyan, fontSize = 13.sp)
                         }
                     }

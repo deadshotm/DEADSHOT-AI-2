@@ -20,7 +20,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_PLATFORM=android-30", "-DGGML_NATIVE=OFF",
-                    "-DGGML_OPENMP=OFF", "-DGGML_LLAMAFILE=OFF", "-DLLAMA_OPENSSL=OFF",
+                    "-DGGML_OPENMP=OFF", "-DGGML_LLAMAFILE=OFF", "-DGGML_BACKEND_DL=OFF",
+                    "-DGGML_CPU_ALL_VARIANTS=OFF", "-DLLAMA_OPENSSL=OFF",
                     "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF",
                     "-DLLAMA_BUILD_SERVER=OFF", "-DLLAMA_BUILD_COMMON=ON")
             }
@@ -52,6 +53,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

@@ -1,6 +1,8 @@
 package com.deadshot.ai
 
 import com.deadshot.ai.core.providers.extractGeminiOutputText
+import com.deadshot.ai.core.providers.GEMINI_INTERACTIONS_ENDPOINT
+import com.deadshot.ai.core.providers.GeminiConfigurationStore
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -28,6 +30,15 @@ class GeminiInteractionsResponseTest {
         )
 
         assertEquals("Hello from Gemini.", extractGeminiOutputText(response))
+    }
+
+    @Test
+    fun usesCurrentInteractionsEndpointAndFreeTierFriendlyDefaultModel() {
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1/interactions",
+            GEMINI_INTERACTIONS_ENDPOINT
+        )
+        assertEquals("gemini-3.5-flash-lite", GeminiConfigurationStore.DEFAULT_MODEL)
     }
 
     @Test
